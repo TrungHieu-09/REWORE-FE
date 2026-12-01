@@ -1099,6 +1099,9 @@ export type SellerSubscriptionData = {
   monthlyFreeProductLimit: number;
   monthlyUsedCount: number;
   monthlyRemaining: number | null;
+  monthlyAuctionLimit?: number;
+  monthlyAuctionsUsed?: number;
+  monthlyAuctionRemaining?: number;
   monthlyPriceVnd?: number;
   premiumMonthlyPrice?: number;
   durationPricing?: Array<{

@@ -168,12 +168,12 @@ export default function SellerPlanCard() {
           </div>
           <p className="text-xs text-[#655d52] mt-1">
             {isPremium
-              ? `Không giới hạn đăng sản phẩm & mở đấu giá live đến ${
+              ? `Không giới hạn đăng sản phẩm & mở tối đa ${sub?.monthlyAuctionLimit ?? 4} phiên đấu giá/tháng (đã dùng ${sub?.monthlyAuctionsUsed ?? 0}/${sub?.monthlyAuctionLimit ?? 4} phiên tháng này) đến ${
                   expiresAt ? formatDateOnly(expiresAt) : "Unlimited"
                 }.`
               : `Gói FREE cho phép ${sub?.monthlyUsedCount ?? 0}/${
                   sub?.monthlyFreeProductLimit ?? 10
-                } sản phẩm/tháng. Quét VietQR chuyển khoản rồi bấm Báo cáo cho Admin để được duyệt và kích hoạt gói Premium.`}
+                } sản phẩm/tháng và không tạo được đấu giá. Nâng cấp Premium để đăng không giới hạn & mở tối đa 4 phiên đấu giá/tháng.`}
           </p>
         </div>
 

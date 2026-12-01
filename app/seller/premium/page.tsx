@@ -27,7 +27,7 @@ export default function SellerPremiumPage() {
               Nâng cấp gói Seller Premium
             </h1>
             <p className="text-xs text-[#655d52] mt-1 leading-relaxed">
-              Đăng bán không giới hạn sản phẩm mỗi tháng, mở phiên Đấu giá trực tiếp và nhận huy hiệu PRO trên toàn sàn.
+              Đăng bán không giới hạn sản phẩm mỗi tháng, mở tối đa 4 phiên Đấu giá trực tiếp/tháng và nhận huy hiệu PRO trên toàn sàn.
               Sau khi chuyển khoản theo mã QR, bấm <strong>Báo cáo cho Admin</strong> để Admin duyệt và kích hoạt gói.
             </p>
           </div>

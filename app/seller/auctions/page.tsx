@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates";
 import { StatusBadge } from "../../components/admin/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
-import { ApiError, auctionsApi, type Auction } from "../../lib/api";
+import { ApiError, auctionsApi, sellerSubscriptionApi, type Auction, type SellerSubscriptionData } from "../../lib/api";
 import { notifySellerDataChanged } from "../../lib/seller-sync";
 import { formatShortDate, formatVnd, normalizedStatusLabel } from "../../admin/_utils";
 
@@ -19,6 +19,7 @@ const auctionTone = (status: Auction["status"]) => {
 export default function SellerAuctionsPage() {
   const { user, isLoading } = useAuth();
   const [auctions, setAuctions] = useState<Auction[]>([]);
+  const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -69,7 +70,9 @@ export default function SellerAuctionsPage() {
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
-  const isPremiumPlan = user?.sellerSubscriptionPlan === "PREMIUM";
+  const isPremiumPlan = sub ? sub.effectivePlan === "PREMIUM" : user?.sellerSubscriptionPlan === "PREMIUM";
+  const auctionLimit = sub?.monthlyAuctionLimit ?? 4;
+  const auctionsUsed = sub?.monthlyAuctionsUsed ?? 0;
   const liveCount = useMemo(() => auctions.filter((auction) => auction.status === "LIVE").length, [auctions]);
 
   useEffect(() => {
@@ -80,15 +83,17 @@ export default function SellerAuctionsPage() {
       setLoading(true);
       setMessage("");
 
-      auctionsApi
-        .list({ limit: 50 })
-        .then((result) => {
+      Promise.allSettled([auctionsApi.list({ limit: 50 }), sellerSubscriptionApi.get()])
+        .then(([auctionRes, subRes]) => {
           if (cancelled) return;
-          setAuctions(result.data.filter((auction) => auction.sellerId === user.id));
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          setMessage(err instanceof ApiError ? err.message : "Không tải được dữ liệu đấu giá.");
+          if (auctionRes.status === "fulfilled") {
+            setAuctions(auctionRes.value.data.filter((auction) => auction.sellerId === user.id));
+          } else {
+            setMessage(auctionRes.reason instanceof ApiError ? auctionRes.reason.message : "Không tải được dữ liệu đấu giá.");
+          }
+          if (subRes.status === "fulfilled") {
+            setSub(subRes.value.data);
+          }
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -129,12 +134,19 @@ export default function SellerAuctionsPage() {
               </Link>
             </header>
 
-            {!isPremiumPlan && (
+            {!isPremiumPlan ? (
               <div className="mb-5 rounded-2xl border border-[#f3cca0] bg-[#fff2de] px-5 py-4 text-sm text-[#7b4a10] flex flex-wrap items-center justify-between gap-3">
                 <span>Tạo phiên đấu giá mới yêu cầu gói <strong>PREMIUM</strong> (gói hiện tại: <strong>FREE</strong>).</span>
-                <Link href="/seller/settings" className="font-semibold text-[#974226] hover:underline">
-                  Nâng cấp trong Cài đặt &amp; Gói →
+                <Link href="/seller/premium" className="font-semibold text-[#974226] hover:underline">
+                  Nâng cấp trong mục Premium →
                 </Link>
+              </div>
+            ) : (
+              <div className="mb-5 rounded-2xl border border-[#becc9b] bg-[#f2f6e6] px-5 py-3.5 text-sm text-[#3d4a22] flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Gói <strong>PREMIUM</strong>: Đã dùng{" "}
+                  <strong className="tabular-nums">{auctionsUsed}/{auctionLimit}</strong> phiên đấu giá trong tháng này.
+                </span>
               </div>
             )}
 
