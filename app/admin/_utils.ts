@@ -25,6 +25,12 @@ export function initials(value?: string | null) {
     .toUpperCase();
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  PENDING_REVIEW: "Chờ duyệt",
+  REJECTED: "Bị từ chối",
+};
+
 export function normalizedStatusLabel(status: string) {
+  if (STATUS_LABELS[status]) return STATUS_LABELS[status];
   return status.replace(/_/g, " ");
 }

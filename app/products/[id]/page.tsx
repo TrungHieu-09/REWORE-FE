@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { categoryLabel } from "@/app/lib/categories";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Navbar from "../../components/Navbar";
@@ -355,7 +356,7 @@ export default function ProductDetailPage() {
                     </span>
                     <span className="text-xs text-[#88726c]">·</span>
                     <span className="text-xs font-semibold text-[#55433d]">
-                      {product.category}
+                      {categoryLabel(product.category)}
                     </span>
                   </div>
 

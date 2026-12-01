@@ -11,6 +11,7 @@ import TabOrders from "./_components/TabOrders";
 import TabHeldItems from "./_components/TabHeldItems";
 import TabSettings from "./_components/TabSettings";
 import TabMyReports from "./_components/TabMyReports";
+import TabSelling from "./_components/TabSelling";
 
 export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<ProfileTab>(() =>
@@ -22,6 +23,8 @@ export default function ProfilePage() {
       ? "holds"
       : typeof window !== "undefined" && window.location.hash === "#reports"
       ? "reports"
+      : typeof window !== "undefined" && window.location.hash === "#selling"
+      ? "selling"
       : "overview"
   );
 
@@ -31,9 +34,11 @@ export default function ProfilePage() {
   useEffect(() => {
     const onHashChange = () => {
       const hash = window.location.hash.replace("#", "");
-      if (hash === "settings" || hash === "orders" || hash === "holds" || hash === "reports") setActiveTab(hash);
+      if (hash === "settings" || hash === "orders" || hash === "holds" || hash === "reports" || hash === "selling") setActiveTab(hash);
     };
     window.addEventListener("hashchange", onHashChange);
+    // Vào trang bằng liên kết có #hash (ví dụ từ menu) thì mở đúng tab ngay.
+    onHashChange();
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
@@ -49,6 +54,7 @@ export default function ProfilePage() {
               {activeTab === "bids" && <TabMyBids />}
               {activeTab === "holds" && <TabHeldItems />}
               {activeTab === "orders" && <TabOrders />}
+              {activeTab === "selling" && <TabSelling />}
               {activeTab === "reports" && <TabMyReports />}
               {activeTab === "settings" && <TabSettings key={user?.id ?? "guest"} />}
             </div>

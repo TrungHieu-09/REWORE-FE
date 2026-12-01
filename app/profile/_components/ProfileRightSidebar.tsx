@@ -134,7 +134,7 @@ export default function ProfileRightSidebar() {
               <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
             </div>
             <h3 className="font-[family-name:var(--font-playfair)] text-[20px] font-semibold text-[#3a0b00] mb-2 leading-snug">
-              You&apos;re a REWORE Seller
+              Tài khoản Seller của REWORE
             </h3>
             <p className="text-[13px] text-[#55443d] mb-5 leading-relaxed">
               Tài khoản người bán do admin cấp.
@@ -143,7 +143,7 @@ export default function ProfileRightSidebar() {
               href="/seller/dashboard"
               className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#556138] text-white py-3 px-4 rounded-full hover:bg-[#6d7a4f] transition-colors shadow-sm"
             >
-              Go to Seller Dashboard
+              Vào quản lý shop
             </Link>
           </div>
         </div>
@@ -156,16 +156,18 @@ export default function ProfileRightSidebar() {
               </span>
             </div>
             <h3 className="font-[family-name:var(--font-playfair)] text-[22px] font-semibold text-[#3a0b00] mb-2 leading-snug">
-              Có đồ muốn bán?
+              {user?.sellerStatus === "APPROVED" ? "Đồ của bạn" : "Có đồ muốn bán?"}
             </h3>
             <p className="text-[13px] text-[#7b2e14] mb-5 leading-relaxed">
-              Ai cũng có thể bán. Đăng sản phẩm đầu tiên để mở shop; sàn trừ phí khi đơn hoàn tất.
+              {user?.sellerStatus === "APPROVED"
+                ? "Quản lý đồ đang bán, đơn cần giao và tiền nhận được."
+                : "Ai cũng có thể bán. Đăng món đầu tiên để mở shop; sàn trừ phí khi đơn hoàn tất."}
             </p>
             <Link
-              href="/seller/products/new"
+              href="/profile#selling"
               className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#974226] text-white py-3 px-4 rounded-full hover:bg-[#b65a3c] transition-colors shadow-sm"
             >
-              Đăng sản phẩm đầu tiên
+              {user?.sellerStatus === "APPROVED" ? "Vào trang bán hàng" : "Đăng món đầu tiên"}
             </Link>
           </div>
         </div>

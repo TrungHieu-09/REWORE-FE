@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 /**
  * Bảo vệ các trang /seller/* — chỉ cho phép SELLER hoặc ADMIN truy cập.
  * - Chưa đăng nhập → redirect /login
- * - Đã đăng nhập nhưng role = BUYER → redirect /shop
+ * - Đã đăng nhập nhưng role = BUYER → redirect /sell (giao diện bán hàng của người dùng thường)
  */
 export default function SellerGuard({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
@@ -21,6 +21,8 @@ export default function SellerGuard({ children }: { children: React.ReactNode })
       return;
     }
 
+    // Người dùng thường bán hàng ở /sell; chỉ seller do admin cấp (và admin) vào giao diện quản lý shop.
+    if (user.role === "BUYER") router.replace("/profile#selling");
   }, [user, isLoading, router]);
 
   // Đang load session
@@ -38,7 +40,7 @@ export default function SellerGuard({ children }: { children: React.ReactNode })
   }
 
   // Chưa đăng nhập hoặc không phải seller — render nothing (redirect đang xảy ra)
-  if (!user) {
+  if (!user || user.role === "BUYER") {
     return null;
   }
 

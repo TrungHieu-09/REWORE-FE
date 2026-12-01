@@ -49,8 +49,8 @@ export function roleTone(role: string): BadgeTone {
 
 export function productStatusTone(status: string): BadgeTone {
   if (status === "ACTIVE") return "green";
-  if (status === "HIDDEN" || status === "INACTIVE") return "orange";
-  if (status === "REMOVED" || status === "SOLD") return "red";
+  if (status === "HIDDEN" || status === "INACTIVE" || status === "PENDING_REVIEW") return "orange";
+  if (status === "REMOVED" || status === "SOLD" || status === "REJECTED") return "red";
   return "neutral";
 }
 

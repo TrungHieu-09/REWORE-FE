@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { categoryLabel } from "@/app/lib/categories";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Navbar from "../components/Navbar";
@@ -412,7 +413,7 @@ export default function ShopPage() {
                         : "bg-white border border-[#dbc1b9]/50 hover:border-[#231a11] text-[#231a11]"
                     }`}
                   >
-                    {cat}
+                    {cat === "All" ? "Tất cả" : categoryLabel(cat)}
                   </button>
                 );
               })}
@@ -658,7 +659,7 @@ export default function ShopPage() {
 
               <div className="pt-2 flex items-center gap-4 flex-wrap">
                 <Link
-                  href="/seller/products/new"
+                  href="/profile#selling"
                   className="px-6 py-3 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all active:scale-95 shadow-sm inline-flex items-center gap-2"
                 >
                   <span>Đăng bán đồ của bạn</span>

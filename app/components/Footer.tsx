@@ -40,7 +40,7 @@ export default function Footer() {
             Đồ si tuyển chọn
           </Link>
           <Link
-            href="/seller/products/new"
+            href="/profile#selling"
             className="font-label-sm text-xs md:text-sm text-[#6b6357]/70 hover:text-[#974226] underline underline-offset-4 transition-colors"
           >
             Đăng bán cùng REWORE

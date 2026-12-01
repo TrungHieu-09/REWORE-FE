@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { categoryLabel } from "@/app/lib/categories";
 import { useEffect, useState } from "react";
 import { apiAssetUrl, productsApi, type Product } from "@/app/lib/api";
 
@@ -65,7 +66,7 @@ function ProductCard({ id, product }: ProductProps) {
       </div>
       <div className="product-info">
         <div className="product-tags">
-          <span className="tag tag-olive">{product.category}</span>
+          <span className="tag tag-olive">{categoryLabel(product.category)}</span>
           <span className="tag tag-mustard">{conditionLabel(product.condition)}</span>
         </div>
         <h3 className="product-name">

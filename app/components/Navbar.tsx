@@ -111,7 +111,7 @@ export default function Navbar() {
                   Đấu giá trực tiếp
                 </Link>
                 <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
+                  href={sellerState.isSeller ? "/seller/dashboard" : "/profile#selling"}
                   className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
                     isActive("/seller")
                       ? "text-[#974226] border-b-2 border-[#974226]"
@@ -163,7 +163,7 @@ export default function Navbar() {
               // Logged in: Sell button, icons, account menu
               <>
                 <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
+                  href={sellerState.isSeller ? "/seller/dashboard" : "/profile#selling"}
                   className="hidden lg:inline-flex items-center gap-1.5 px-4 py-2 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all active:scale-[0.98] shadow-sm"
                 >
                   <span>{sellerState.isSeller ? "Quản lý shop" : "Đăng bán"}</span>
@@ -336,7 +336,7 @@ export default function Navbar() {
                   Đấu giá trực tiếp
                 </Link>
                 <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
+                  href={sellerState.isSeller ? "/seller/dashboard" : "/profile#selling"}
                   onClick={() => setMobileOpen(false)}
                   className="block text-sm font-semibold py-1.5 text-[#974226]"
                 >
