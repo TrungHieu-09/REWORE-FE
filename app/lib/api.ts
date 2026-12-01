@@ -1125,6 +1125,41 @@ export type SellerSubscriptionData = {
 };
 
 
+export const sellerSubscriptionApi = {
+  get: () =>
+    apiRequest<{ success: true; data: SellerSubscriptionData; history?: SellerSubscriptionHistoryRow[] }>(
+      "/api/seller/subscription",
+      { auth: true }
+    ),
+  createRequest: (durationMonths: number) =>
+    apiRequest<{
+      success: true;
+      data: SellerSubscriptionHistoryRow;
+      paymentInstruction: SellerPaymentInstruction;
+    }>("/api/seller/subscription-requests", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ durationMonths }),
+    }),
+  verifyPayment: (id: string) =>
+    apiRequest<{
+      success: true;
+      message: string;
+      verified?: boolean;
+      alreadyActivated?: boolean;
+      activated?: boolean;
+      subscriptionExpiresAt?: string | null;
+    }>(`/api/seller/subscription-requests/${id}/confirm-payment`, {
+      method: "POST",
+      auth: true,
+    }),
+  cancelPlan: () =>
+    apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
+      method: "POST",
+      auth: true,
+    }),
+};
+
 export const adminApi = {
   sellerApplications: (query?: AdminApplicationQuery) =>
     apiRequest<ApiListResponse<SellerApplication>>(
@@ -1139,6 +1174,25 @@ export const adminApi = {
       `/api/admin/sellers/${id}`,
       { auth: true }
     ),
+  subscriptionRequests: (query?: PageQuery & { status?: "ALL" | "PENDING" | "APPROVED" | "REJECTED" }) =>
+    apiRequest<ApiListResponse<AdminSubscriptionRequest>>(
+      `/api/admin/subscription-requests${toQueryString({
+        ...query,
+        status: query?.status === "ALL" ? undefined : query?.status,
+      })}`,
+      { auth: true }
+    ),
+  approveSubscriptionRequest: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/subscription-requests/${id}/approve`, {
+      method: "PATCH",
+      auth: true,
+    }),
+  rejectSubscriptionRequest: (id: string, reason: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/subscription-requests/${id}/reject`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify({ reason }),
+    }),
   createUser: (payload: CreateUserPayload) =>
     apiRequest<ApiItemResponse<User> & { message: string }>("/api/admin/users", {
       method: "POST",

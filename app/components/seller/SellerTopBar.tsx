@@ -1,13 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useUnreadMessages } from "../../hooks/useUnreadMessages";
 import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 export default function SellerTopBar() {
   const { profile, stats } = useSellerShop();
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, logout } = useAuth();
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
   const unreadMessages = useUnreadMessages(isLoggedIn);
   const shopName = profile?.shopName ?? "Cửa hàng của tôi";
   const feeLabel = `Phí sàn ${stats?.platformFees.rate ?? 5}%`;
@@ -56,19 +68,41 @@ export default function SellerTopBar() {
         <div className="h-6 w-px bg-[#dbc1b9]/40 mx-1" />
 
         {/* Account */}
-        <Link
-          href="/seller/profile"
-          className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full hover:bg-[#f2dfd1]/50 transition-all"
-        >
-          <div className="w-8 h-8 rounded-full bg-[#ffdbd0] border border-[#dbc1b9] flex items-center justify-center text-[#974226] font-bold text-xs">
-            {shopInitials(shopName)}
-          </div>
-          <div className="text-left hidden sm:block">
-            <span className="block text-[13px] font-bold text-[#231a11] leading-tight">{shopName}</span>
-            <span className="block text-[11px] text-[#88726c] leading-tight">{feeLabel}</span>
-          </div>
-          <span className="material-symbols-outlined text-[#88726c] text-[18px]">expand_more</span>
-        </Link>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full hover:bg-[#f2dfd1]/50 transition-all"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#ffdbd0] border border-[#dbc1b9] flex items-center justify-center text-[#974226] font-bold text-xs">
+              {shopInitials(shopName)}
+            </div>
+            <div className="text-left hidden sm:block">
+              <span className="block text-[13px] font-bold text-[#231a11] leading-tight">{shopName}</span>
+              <span className="block text-[11px] text-[#88726c] leading-tight">{feeLabel}</span>
+            </div>
+            <span className={`material-symbols-outlined text-[#88726c] text-[18px] transition-transform ${open ? "rotate-180" : ""}`}>expand_more</span>
+          </button>
+          {open && (
+            <div role="menu" className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl border border-[#dbc1b9]/50 shadow-lg py-2 z-50">
+              <Link href="/seller/profile" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm text-[#231a11] hover:bg-[#fff8f5]">
+                <span className="material-symbols-outlined text-[18px]">storefront</span>Hồ sơ shop
+              </Link>
+              <Link href="/seller/settings" onClick={() => setOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm text-[#231a11] hover:bg-[#fff8f5]">
+                <span className="material-symbols-outlined text-[18px]">settings</span>Cài đặt shop
+              </Link>
+              <button
+                type="button"
+                onClick={() => { setOpen(false); void logout(); }}
+                className="w-full text-left flex items-center gap-2.5 px-4 py-2 text-sm text-[#ba1a1a] hover:bg-[#fff8f5] border-t border-[#dbc1b9]/30 mt-1"
+              >
+                <span className="material-symbols-outlined text-[18px]">logout</span>Đăng xuất
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

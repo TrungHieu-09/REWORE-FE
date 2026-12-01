@@ -12,6 +12,7 @@ const navItems = [
   { icon: "shopping_bag", label: "Orders", href: "/seller/orders", key: "orders" },
   { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
+  { icon: "storefront", label: "Xem hàng", href: "/seller/browse" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
   { icon: "settings", label: "Settings", href: "/seller/settings" },
@@ -24,6 +25,7 @@ export default function SellerSidebar() {
   const { profile, stats } = useSellerShop();
   const shopName = profile?.shopName ?? user?.sellerShopName ?? "Cửa hàng của tôi";
   const isApproved = !profile || profile.status === "APPROVED";
+  const isPremium = user?.sellerSubscriptionPlan === "PREMIUM";
   const counts: Record<string, number> = {
     orders: stats?.orders.byStatus.PENDING ?? 0,
     messages: unreadMessages,
@@ -61,6 +63,9 @@ export default function SellerSidebar() {
             <span className="text-[11px] font-semibold text-[#556138] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#556138] inline-block" />
               {isApproved ? "Đang bán" : "Chờ duyệt"}
+              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isPremium ? "bg-[#974226] text-white" : "bg-[#ede1d2] text-[#55433d]"}`}>
+                {isPremium ? "PREMIUM" : "FREE"}
+              </span>
             </span>
           </div>
         </div>
@@ -118,10 +123,10 @@ export default function SellerSidebar() {
           </span>
         </div>
         <Link
-          href="/shop"
+          href="/seller/browse"
           className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#974226] hover:underline"
         >
-          View Public Storefront
+          Xem hàng trên sàn
           <span className="material-symbols-outlined text-[14px]">north_east</span>
         </Link>
       </div>

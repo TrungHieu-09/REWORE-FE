@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CATEGORY_OPTIONS, categoryLabel } from "../../lib/categories";
+import { apiAssetUrl, productsApi, sellerDisplayName, type Product } from "../../lib/api";
+
+const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(n);
+
+type Sort = "newest" | "price_asc" | "price_desc" | "popular";
+
+export default function SellerBrowsePage() {
+  const [items, setItems] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState<Sort>("newest");
+  const [selected, setSelected] = useState<Product | null>(null);
+  const [imgIndex, setImgIndex] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    productsApi
+      .list({ limit: 48, status: "ACTIVE", sortBy: sort, search: query || undefined, category: category || undefined })
+      .then((res) => !cancelled && setItems(res.data))
+      .catch(() => !cancelled && setItems([]))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [query, category, sort]);
+
+  const open = (product: Product) => {
+    setSelected(product);
+    setImgIndex(0);
+  };
+
+  return (
+    <div className="p-6 max-w-[1280px] mx-auto space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold text-[#231a11]" style={{ fontFamily: "'Playfair Display', serif" }}>Xem hàng trên sàn</h1>
+        <p className="text-sm text-[#55433d] mt-1">Xem đồ của các shop khác để tham khảo giá và cách đăng bài. Tài khoản seller chỉ xem, không mua.</p>
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setLoading(true);
+          setQuery(search.trim());
+        }}
+        className="flex flex-wrap gap-3 items-center"
+      >
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm món đồ..." className="flex-1 min-w-[220px] px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm focus:outline-none focus:border-[#974226]" />
+        <select value={category} onChange={(e) => { setLoading(true); setCategory(e.target.value); }} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
+          <option value="">Tất cả danh mục</option>
+          {CATEGORY_OPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+        <select value={sort} onChange={(e) => { setLoading(true); setSort(e.target.value as Sort); }} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
+          <option value="newest">Mới nhất</option>
+          <option value="price_asc">Giá tăng dần</option>
+          <option value="price_desc">Giá giảm dần</option>
+          <option value="popular">Nổi bật</option>
+        </select>
+        <button className="px-5 py-2.5 rounded-full bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c]">Tìm</button>
+      </form>
+
+      {loading ? (
+        <p className="text-sm text-[#88726c]">Đang tải...</p>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-[#88726c] py-16 text-center">Không có món nào phù hợp.</p>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5">
+          {items.map((p) => (
+            <button key={p.id} onClick={() => open(p)} className="text-left bg-white rounded-2xl border border-[#f2dfd1] overflow-hidden hover:shadow-md transition-shadow">
+              <div className="aspect-[4/5] bg-[#feeadc]">
+                {p.images?.[0] && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={apiAssetUrl(p.images[0])} alt={p.title} className="w-full h-full object-cover" />
+                )}
+              </div>
+              <div className="p-3">
+                <p className="text-[11px] text-[#88726c] truncate">{sellerDisplayName(p.seller)}</p>
+                <p className="font-semibold text-sm truncate">{p.title}</p>
+                <p className="font-bold text-[#974226] mt-1">{formatVnd(p.price)}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4" onClick={() => setSelected(null)}>
+          <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-auto grid md:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-[#feeadc]">
+              {selected.images?.[imgIndex] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={apiAssetUrl(selected.images[imgIndex])} alt={selected.title} className="w-full aspect-[4/5] object-cover" />
+              )}
+              {selected.images?.length > 1 && (
+                <div className="flex gap-2 p-3 overflow-x-auto">
+                  {selected.images.map((img, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={apiAssetUrl(img)} alt="" onClick={() => setImgIndex(i)} className={`w-14 h-14 object-cover rounded-lg cursor-pointer border-2 ${i === imgIndex ? "border-[#974226]" : "border-transparent"}`} />
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="p-6 space-y-3">
+              <div className="flex justify-between gap-3">
+                <h2 className="text-xl font-bold" style={{ fontFamily: "'Playfair Display', serif" }}>{selected.title}</h2>
+                <button onClick={() => setSelected(null)} aria-label="Đóng" className="material-symbols-outlined text-[#88726c]">close</button>
+              </div>
+              <p className="text-2xl font-bold text-[#974226]">{formatVnd(selected.price)}</p>
+              <p className="text-sm text-[#55433d]">{[categoryLabel(selected.category), selected.brand, selected.size && `Size ${selected.size}`, selected.color].filter(Boolean).join(" · ")}</p>
+              <p className="text-sm whitespace-pre-line text-[#231a11]">{selected.description}</p>
+              <p className="text-xs text-[#88726c]">Shop: {sellerDisplayName(selected.seller)}</p>
+              <p className="rounded-xl bg-[#fff2de] text-[#8b4c09] text-xs px-3 py-2">Chế độ xem dành cho seller, không thể mua món này.</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
