@@ -170,6 +170,13 @@ export default function SellerAuctionsPage() {
                       </div>
                       {(auction.status === "LIVE" || auction.status === "UPCOMING") && (
                         <div className="flex flex-wrap gap-2 pt-3">
+                          <Link
+                            href={`/shop?promoteAuctionId=${encodeURIComponent(auction.id)}`}
+                            className="px-4 py-2 rounded-full bg-[#fff1e8] border border-[#ffb59e] text-[#974226] text-xs font-semibold hover:bg-[#feeadc] inline-flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+                            Lên Story
+                          </Link>
                           {auction.status === "LIVE" && new Date(auction.endTime).getTime() <= nowMs && (
                             <button
                               type="button"

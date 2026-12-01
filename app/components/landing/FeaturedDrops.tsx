@@ -44,7 +44,7 @@ function conditionLabel(condition: Product["condition"]) {
 function ProductCard({ id, product }: ProductProps) {
   const image = apiAssetUrl(product.images?.[0]);
   return (
-    <article className="product-card animate-in" id={id}>
+    <article className="product-card animate-in visible" id={id}>
       <div className="product-img-wrap">
         <Link href={`/products/${product.id}`} className="product-image-link" aria-label={`Xem ${product.title}`}>
           {image ? (
@@ -96,9 +96,12 @@ export default function FeaturedDrops() {
   useEffect(() => {
     let cancelled = false;
     productsApi
-      .list({ limit: 4, sortBy: "newest" })
+      .list({ limit: 12, sortBy: "newest" })
       .then((res) => {
-        if (!cancelled) setProducts(res.data);
+        if (cancelled) return;
+        const drops = res.data.filter((p) => p.availabilityStatus === "upcoming_drop");
+        const regular = res.data.filter((p) => p.availabilityStatus !== "upcoming_drop");
+        setProducts([...drops, ...regular].slice(0, 4));
       })
       .catch(() => {
         if (!cancelled) setProducts([]);

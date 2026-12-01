@@ -209,9 +209,30 @@ export default function Navbar() {
                       <UserAvatar name={user?.name} avatar={user?.avatar} size={36} />
                     </button>
 
-                    <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-2xl shadow-xl border border-[#dbc1b9]/30 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-[#dbc1b9]/30 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
                       <div className="px-4 py-2 border-b border-[#dbc1b9]/20">
-                        <p className="text-xs font-semibold text-[#231a11] truncate">{user?.name || "Member"}</p>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="text-xs font-semibold text-[#231a11] truncate">
+                            {user?.sellerShopName || user?.sellerStaffAccess?.shopName || user?.name || "Member"}
+                          </p>
+                          {(sellerState.isSeller || user?.sellerStatus === "APPROVED") && (
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                user?.sellerSubscriptionPlan === "PREMIUM"
+                                  ? "bg-[#974226] text-white"
+                                  : user?.sellerSubscriptionIsExpired
+                                  ? "bg-[#ffdad6] text-[#93000a]"
+                                  : "bg-[#ede1d2] text-[#55433d]"
+                              }`}
+                            >
+                              {user?.sellerSubscriptionPlan === "PREMIUM"
+                                ? "PRO"
+                                : user?.sellerSubscriptionIsExpired
+                                ? "EXPIRED"
+                                : "FREE"}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[#88726c] truncate">{user?.email}</p>
                       </div>
 

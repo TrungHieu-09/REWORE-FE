@@ -91,6 +91,16 @@ export type User = {
   bannedReason?: string | null;
   bannedAt?: string | null;
   sellerStatus?: SellerStatus;
+  sellerShopName?: string | null;
+  sellerSubscriptionPlan?: "FREE" | "PREMIUM";
+  sellerRawSubscriptionPlan?: "FREE" | "PREMIUM";
+  sellerSubscriptionExpiresAt?: string | null;
+  sellerSubscriptionIsExpired?: boolean;
+  sellerStaffAccess?: {
+    sellerId: string;
+    shopName: string;
+    permissions: string[];
+  } | null;
   sellerApprovedAt?: string | null;
   sellerSuspendedReason?: string | null;
   sellerProfile?: {
@@ -104,6 +114,8 @@ export type User = {
     id_card_back_url?: string | null;
     selfie_url?: string | null;
     status: SellerApplicationStatus;
+    subscriptionPlan?: "FREE" | "PREMIUM";
+    subscriptionExpiresAt?: string | null;
     pickupAddress?: string | null;
     bankName?: string | null;
     bankAccountName?: string | null;
@@ -309,6 +321,8 @@ export type SellerShopProfile = {
   bankAccountName: string;
   bankAccountNumber: string;
   status: SellerApplicationStatus;
+  subscriptionPlan?: "FREE" | "PREMIUM";
+  subscriptionExpiresAt?: string | null;
   user: { id: string; name: string; avatar: string | null; bio: string | null };
   canEdit: boolean;
 };
@@ -962,6 +976,132 @@ export const sellerApi = {
   stats: () => apiRequest<ApiItemResponse<SellerStats>>("/api/seller/stats", { auth: true }),
   reports: (months = 6) =>
     apiRequest<ApiItemResponse<SellerSalesReport>>(`/api/seller/reports?months=${months}`, { auth: true }),
+};
+
+export function formatVnd(amount: number) {
+  return `₫${new Intl.NumberFormat("vi-VN").format(Math.round(amount || 0))}`;
+}
+
+export function formatDateOnly(iso?: string | null) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(d);
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit & { token?: string | null } = {}
+): Promise<T> {
+  const { token, headers, body, ...init } = options;
+  const effectiveToken = token ?? getStoredToken();
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    body,
+    headers: {
+      ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+      ...(effectiveToken ? { Authorization: `Bearer ${effectiveToken}` } : {}),
+      ...headers,
+    },
+  });
+
+  const json = await readJson<T | ApiErrorResponse>(response);
+  const isApiError =
+    typeof json === "object" &&
+    json !== null &&
+    "success" in json &&
+    json.success === false;
+
+  if (!response.ok || isApiError) {
+    const error = json as ApiErrorResponse;
+    throw new ApiError(
+      error.message || `Request failed with status ${response.status}`,
+      response.status,
+      error.errors
+    );
+  }
+
+  return json as T;
+}
+
+export type SellerSubscriptionHistoryRow = {
+  id: string;
+  plan: "FREE" | "PREMIUM";
+  durationMonths: number;
+  amount: number | null;
+  paymentReference: string | null;
+  note: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  rejectedReason: string | null;
+  createdAt: string;
+};
+
+export type SellerSubscriptionData = {
+  plan: "FREE" | "PREMIUM";
+  rawPlan: "FREE" | "PREMIUM";
+  effectivePlan: "FREE" | "PREMIUM";
+  isExpired: boolean;
+  expiresAt: string | null;
+  active: boolean;
+  monthlyFreeProductLimit: number;
+  monthlyUsedCount: number;
+  monthlyRemaining: number | null;
+  monthlyPriceVnd: number;
+  durationPricing: Array<{
+    months: number;
+    amount: number;
+    label: string;
+  }>;
+  bankAccount: {
+    bankCode: string;
+    bankName: string;
+    accountNumber: string;
+    accountName: string;
+    branch: string;
+  };
+  verificationConfigured: boolean;
+  verificationProvider: string | null;
+};
+
+export const sellerSubscriptionApi = {
+  get: () =>
+    apiRequest<{ success: true; data: SellerSubscriptionData; history: SellerSubscriptionHistoryRow[] }>(
+      "/api/seller/subscription",
+      { auth: true }
+    ),
+  createRequest: (durationMonths: number) =>
+    apiRequest<{
+      success: true;
+      data: SellerSubscriptionHistoryRow;
+      paymentInstruction: {
+        qrUrl: string;
+        amount: number;
+        transferContent: string;
+        bankCode: string;
+        bankName: string;
+        accountNumber: string;
+        accountName: string;
+      };
+    }>("/api/seller/subscription-requests", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ durationMonths }),
+    }),
+  verifyPayment: (id: string) =>
+    apiRequest<{ success: true; message: string; activated?: boolean }>(
+      `/api/seller/subscription-requests/${id}/verify-payment`,
+      { method: "POST", auth: true }
+    ),
+  cancelPlan: () =>
+    apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
+      method: "POST",
+      auth: true,
+    }),
 };
 
 export const adminApi = {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "../../context/AuthContext";
 import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 const navItems = [
@@ -15,9 +16,13 @@ const navItems = [
 
 export default function SellerSidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
   const { profile, stats } = useSellerShop();
-  const shopName = profile?.shopName ?? "Cửa hàng của tôi";
+  const shopName = profile?.shopName ?? user?.sellerShopName ?? "Cửa hàng của tôi";
   const isApproved = !profile || profile.status === "APPROVED";
+  const isPremium =
+    user?.sellerSubscriptionPlan === "PREMIUM" ||
+    profile?.subscriptionPlan === "PREMIUM";
   const counts: Record<string, number> = {
     orders: stats?.orders.byStatus.PENDING ?? 0,
     auctions: stats?.liveAuctions ?? 0,
@@ -51,9 +56,18 @@ export default function SellerSidebar() {
               <span className="text-[13px] font-bold text-[#231a11] truncate">{shopName}</span>
               <span className="material-symbols-outlined text-[#974226] text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
             </div>
-            <span className="text-[11px] font-semibold text-[#556138] flex items-center gap-1">
+            <span className="text-[11px] font-semibold text-[#556138] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#556138] inline-block" />
-              {isApproved ? "Verified Merchant" : "Chờ kích hoạt"}
+              {isApproved ? "Verified" : "Chờ duyệt"}
+              <span
+                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  isPremium
+                    ? "bg-[#974226] text-white"
+                    : "bg-[#ede1d2] text-[#55433d]"
+                }`}
+              >
+                {isPremium ? "PREMIUM" : "FREE"}
+              </span>
             </span>
           </div>
         </div>

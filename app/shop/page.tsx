@@ -1,21 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import LoginModal from "../components/LoginModal";
+import StoryBar from "../components/stories/StoryBar";
+import FacebookStoryViewer from "../components/stories/FacebookStoryViewer";
+import CreateStoryModal from "../components/stories/CreateStoryModal";
+import type { StoryAuthorGroup } from "../components/stories/story-types";
 import { useAuth } from "../context/AuthContext";
 import {
   ApiError,
   apiAssetUrl,
+  apiFetch,
   cartApi,
   productsApi,
   sellerDisplayName,
   wishlistApi,
   type Product as ApiProduct,
 } from "@/app/lib/api";
+import { useSellerSync } from "@/app/lib/seller-sync";
 
 type Badge = "available" | "upcoming" | "auction" | "held" | "sold";
 
@@ -117,11 +123,20 @@ function mapApiProductToShopItem(
   };
 }
 
-export default function ShopPage() {
-  const { isLoggedIn } = useAuth();
+function ShopContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const filterSellerId = searchParams.get("sellerId") || "";
+  const searchQ = searchParams.get("search") || searchParams.get("q") || "";
+  const promoteProductId = searchParams.get("promoteProductId");
+  const promoteAuctionId = searchParams.get("promoteAuctionId");
+
+  const { isLoggedIn, token } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<string>("All");
-  const [activeAvailability, setActiveAvailability] = useState<"all" | Badge>("all");
+  const [activeAvailability, setActiveAvailability] = useState<"all" | Badge>(
+    searchParams.get("filter") === "upcoming" ? "upcoming" : "all"
+  );
   const [selectedCondition, setSelectedCondition] = useState<string>("");
   const [selectedStyle, setSelectedStyle] = useState<string>("");
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>("");
@@ -139,12 +154,88 @@ export default function ShopPage() {
   const [items, setItems] = useState<ShopItem[]>([]);
   const [visibleCount, setVisibleCount] = useState<number>(12);
 
+  const [storyGroups, setStoryGroups] = useState<StoryAuthorGroup[]>([]);
+  const [storiesLoading, setStoriesLoading] = useState(true);
+  const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
+  const [isCreateStoryOpen, setIsCreateStoryOpen] = useState(
+    Boolean(promoteProductId || promoteAuctionId)
+  );
+
+  useEffect(() => {
+    if (!promoteProductId && !promoteAuctionId) return;
+    const t = window.setTimeout(() => setIsCreateStoryOpen(true), 0);
+    return () => window.clearTimeout(t);
+  }, [promoteAuctionId, promoteProductId]);
+
+  const loadStories = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ data?: StoryAuthorGroup[] }>("/api/stories", {
+        token,
+      });
+      if (res?.data) setStoryGroups(res.data);
+    } catch {
+      // keep existing stories on transient error
+    } finally {
+      setStoriesLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadStories();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadStories]);
+
+  useSellerSync(loadStories, true);
+
+  const handleStoryViewedLocal = useCallback((storyId: string) => {
+    setStoryGroups((prev) =>
+      prev.map((grp) => {
+        const updatedStories = grp.stories.map((st) =>
+          st.id === storyId ? { ...st, viewedByMe: true, viewsCount: st.viewsCount + 1 } : st
+        );
+        return {
+          ...grp,
+          stories: updatedStories,
+          hasUnviewed: updatedStories.some((s) => !s.viewedByMe),
+        };
+      })
+    );
+  }, []);
+
+  const handleStoryReactedLocal = useCallback(
+    (
+      storyId: string,
+      myReaction: string | null,
+      reactionCounts: Record<string, number>,
+      reactionsCount: number
+    ) => {
+      setStoryGroups((prev) =>
+        prev.map((grp) => ({
+          ...grp,
+          stories: grp.stories.map((st) =>
+            st.id === storyId
+              ? { ...st, myReaction, reactionCounts, reactionsCount }
+              : st
+          ),
+        }))
+      );
+    },
+    []
+  );
+
   // Fetch real API items if available
   useEffect(() => {
     let cancelled = false;
 
     Promise.allSettled([
-      productsApi.list({ limit: 100, sortBy: "newest" }),
+      productsApi.list({
+        limit: 100,
+        sortBy: "newest",
+        ...(filterSellerId ? { sellerId: filterSellerId } : {}),
+        ...(searchQ ? { search: searchQ } : {}),
+      }),
       isLoggedIn ? wishlistApi.list({ limit: 100 }) : Promise.resolve({ data: [] }),
     ])
       .then(([productsResult, wishlistResult]) => {
@@ -175,7 +266,7 @@ export default function ShopPage() {
     return () => {
       cancelled = true;
     };
-  }, [isLoggedIn]);
+  }, [filterSellerId, isLoggedIn, searchQ]);
 
   const toggleWishlist = async (item: ShopItem) => {
     if (!isLoggedIn) {
@@ -217,7 +308,7 @@ export default function ShopPage() {
     return () => {
       cancelled = true;
     };
-  }, [isLoggedIn]);
+  }, [filterSellerId, isLoggedIn, searchQ]);
 
   const showNotice = (message: string, isError = false) => {
     setNoticeIsError(isError);
@@ -357,6 +448,32 @@ export default function ShopPage() {
 
       {/* MAIN CONTENT CANVAS (1200px Max) */}
       <main className="flex-grow w-full max-w-[1200px] mx-auto px-5 sm:px-6 py-8">
+        {/* FACEBOOK STORIES & DROP / AUCTION PROMO BAR */}
+        <StoryBar
+          groups={storyGroups}
+          loading={storiesLoading}
+          onCreateStory={() => {
+            if (!isLoggedIn) {
+              setModalSource("story");
+              setLoginModalOpen(true);
+              return;
+            }
+            setIsCreateStoryOpen(true);
+          }}
+          onOpenGroup={(idx) => setActiveGroupIndex(idx)}
+        />
+
+        {filterSellerId && (
+          <div className="mb-4 px-4 py-2.5 rounded-xl bg-[#fff1e8] border border-[#dbc1b9]/60 flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#7b2e14]">
+              Đang lọc theo gian hàng Seller
+            </span>
+            <Link href="/shop" className="font-bold text-[#974226] hover:underline">
+              Xem tất cả gian hàng
+            </Link>
+          </div>
+        )}
+
         {/* PAGE HEADER */}
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 pt-2">
           <div>
@@ -717,7 +834,64 @@ export default function ShopPage() {
         onClose={() => setLoginModalOpen(false)}
         actionSource={modalSource}
       />
+
+      {/* FACEBOOK STORY VIEWER */}
+      {activeGroupIndex !== null && storyGroups[activeGroupIndex] && (
+        <FacebookStoryViewer
+          groups={storyGroups}
+          initialGroupIndex={activeGroupIndex}
+          onClose={() => setActiveGroupIndex(null)}
+          onCreateStory={() => {
+            if (!isLoggedIn) {
+              setModalSource("story");
+              setLoginModalOpen(true);
+              return;
+            }
+            setIsCreateStoryOpen(true);
+          }}
+          onStoryUpdated={() => {
+            void loadStories();
+          }}
+          onStoryViewedLocal={handleStoryViewedLocal}
+          onStoryReactedLocal={handleStoryReactedLocal}
+        />
+      )}
+
+      {/* FACEBOOK CREATE & PROMOTE STORY STUDIO */}
+      {isCreateStoryOpen && (
+        <CreateStoryModal
+          initialProductId={promoteProductId}
+          initialAuctionId={promoteAuctionId}
+          onClose={() => {
+            setIsCreateStoryOpen(false);
+            if (promoteProductId || promoteAuctionId) {
+              const nextParams = new URLSearchParams(searchParams.toString());
+              nextParams.delete("promoteProductId");
+              nextParams.delete("promoteAuctionId");
+              const qs = nextParams.toString();
+              router.replace(qs ? `/shop?${qs}` : "/shop");
+            }
+          }}
+          onCreated={() => {
+            void loadStories();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+export default function ShopPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#fff8f5] flex items-center justify-center text-sm text-[#55433d]">
+          Đang tải REWORE Shop...
+        </div>
+      }
+    >
+      <ShopContent />
+    </Suspense>
   );
 }
 
