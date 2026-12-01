@@ -13,6 +13,7 @@ const navItems = [
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
+  { icon: "workspace_premium", label: "Premium", href: "/seller/premium" },
   { icon: "settings", label: "Settings", href: "/seller/settings" },
 ];
 

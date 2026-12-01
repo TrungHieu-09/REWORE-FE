@@ -11,11 +11,14 @@ import {
 } from "@/app/lib/api";
 import { AdminShell } from "../../components/admin/AdminShell";
 import AddUserPanel from "../../components/admin/AddUserPanel";
+import { notifySellerDataChanged } from "@/app/lib/seller-sync";
 
 export default function AdminSellersPage() {
   const [sellers, setSellers] = useState<SellerApplication[]>([]);
+  const [pendingSubs, setPendingSubs] = useState<AdminSubscriptionRequest[]>([]);
   const [activatedSubs, setActivatedSubs] = useState<AdminSubscriptionRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busySubId, setBusySubId] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
@@ -23,11 +26,13 @@ export default function AdminSellersPage() {
     () =>
       Promise.all([
         adminApi.sellerApplications({ limit: 100 }),
+        adminApi.subscriptionRequests({ status: "PENDING", limit: 50 }),
         adminApi.subscriptionRequests({ status: "APPROVED", limit: 20 }),
       ])
-        .then(([sellersRes, reqRes]) => {
+        .then(([sellersRes, pendingRes, approvedRes]) => {
           setSellers(sellersRes.data ?? []);
-          setActivatedSubs(reqRes.data ?? []);
+          setPendingSubs(pendingRes.data ?? []);
+          setActivatedSubs(approvedRes.data ?? []);
         })
         .catch((err) =>
           setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không tải được danh sách seller." })
@@ -39,6 +44,49 @@ export default function AdminSellersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleApproveSub = async (reqItem: AdminSubscriptionRequest) => {
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      await adminApi.approveSubscriptionRequest(reqItem.id);
+      setMessage({
+        type: "ok",
+        text: `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"}.`,
+      });
+      notifySellerDataChanged();
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể duyệt yêu cầu Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
+
+  const handleRejectSub = async (reqItem: AdminSubscriptionRequest) => {
+    const reason = window.prompt("Lý do từ chối (tùy chọn):", "Chưa nhận được tiền chuyển khoản") ?? "";
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      await adminApi.rejectSubscriptionRequest(reqItem.id, reason.trim() || undefined);
+      setMessage({
+        type: "ok",
+        text: `Đã từ chối yêu cầu Premium của ${reqItem.sellerProfile?.shopName ?? "shop"}.`,
+      });
+      notifySellerDataChanged();
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể từ chối yêu cầu Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
 
   return (
     <AdminShell pendingSellers={0} openReports={0}>
@@ -141,10 +189,75 @@ export default function AdminSellersPage() {
           </table>
         </div>
 
+        <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
+          <div className="border-b border-[#f2dfd1] bg-[#fff1e8] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#974226]">
+            Yêu cầu nâng cấp Premium chờ Admin duyệt ({pendingSubs.length})
+          </div>
+          {pendingSubs.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-[#88726c]">
+              Không có yêu cầu nâng cấp Premium nào đang chờ duyệt.
+            </p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#f8e5d6]/60 text-xs uppercase tracking-wide text-[#55433d]">
+                <tr>
+                  <th className="px-4 py-2.5">Shop</th>
+                  <th className="px-4 py-2.5">Gói</th>
+                  <th className="px-4 py-2.5">Số tiền</th>
+                  <th className="px-4 py-2.5">Mã CK &amp; Ghi chú</th>
+                  <th className="px-4 py-2.5">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingSubs.map((reqItem) => {
+                  const busy = busySubId === reqItem.id;
+                  return (
+                    <tr key={reqItem.id} className="border-t border-[#f2dfd1]">
+                      <td className="px-4 py-3 font-semibold text-[#231a11]">
+                        {reqItem.sellerProfile?.shopName ?? reqItem.sellerProfile?.user?.name ?? "-"}
+                      </td>
+                      <td className="px-4 py-3">{reqItem.plan} ({reqItem.durationMonths} tháng)</td>
+                      <td className="px-4 py-3 tabular-nums font-semibold text-[#974226]">
+                        {formatVnd(reqItem.amount ?? 0)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#55433d]">
+                        <span className="font-mono font-semibold text-[#231a11]">
+                          {reqItem.paymentReference ?? "-"}
+                        </span>
+                        {reqItem.note && <p className="mt-0.5 text-[#655d52]">{reqItem.note}</p>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleApproveSub(reqItem)}
+                            className="rounded-lg bg-[#556138] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#3f4b25] disabled:opacity-50"
+                          >
+                            Duyệt gói
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRejectSub(reqItem)}
+                            className="rounded-lg border border-[#ba1a1a]/40 px-3 py-1.5 text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                          >
+                            Từ chối
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
         {activatedSubs.length > 0 && (
           <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
             <div className="border-b border-[#f2dfd1] bg-[#fff8f5] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#55433d]">
-              Lịch sử tự động kích hoạt Premium qua VietQR ({activatedSubs.length})
+              Lịch sử kích hoạt gói Premium ({activatedSubs.length})
             </div>
             <table className="w-full text-left text-sm">
               <thead className="bg-[#f8e5d6]/60 text-xs uppercase tracking-wide text-[#55433d]">

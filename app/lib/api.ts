@@ -1150,6 +1150,18 @@ export const sellerSubscriptionApi = {
       method: "POST",
       auth: true,
     }),
+  reportPayment: (id: string, note?: string) =>
+    apiRequest<{
+      success: true;
+      reported?: boolean;
+      alreadyActivated?: boolean;
+      message: string;
+      data?: SellerSubscriptionHistoryRow;
+    }>(`/api/seller/subscription-requests/${id}/report-payment`, {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ note }),
+    }),
   cancelPlan: () =>
     apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
       method: "POST",
@@ -1175,6 +1187,24 @@ export const adminApi = {
     apiRequest<ApiListResponse<AdminSubscriptionRequest>>(
       `/api/admin/subscription-requests${toQueryString(query)}`,
       { auth: true }
+    ),
+  approveSubscriptionRequest: (id: string, note?: string) =>
+    apiRequest<{ success: true; message: string; data: AdminSubscriptionRequest }>(
+      `/api/admin/subscription-requests/${id}/approve`,
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ note }),
+      }
+    ),
+  rejectSubscriptionRequest: (id: string, reason?: string) =>
+    apiRequest<{ success: true; message: string; data: AdminSubscriptionRequest }>(
+      `/api/admin/subscription-requests/${id}/reject`,
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ reason }),
+      }
     ),
   createUser: (payload: CreateUserPayload) =>
     apiRequest<ApiItemResponse<User> & { message: string }>("/api/admin/users", {

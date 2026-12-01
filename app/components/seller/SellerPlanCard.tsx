@@ -30,6 +30,7 @@ export default function SellerPlanCard() {
     accountName: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reportNote, setReportNote] = useState("");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -59,26 +60,6 @@ export default function SellerPlanCard() {
 
   useSellerSync(loadSubscription, true);
 
-  // Tự động kiểm tra khi VietQR đang mở để đồng bộ ngay nếu webhook vừa kích hoạt gói Premium.
-  useEffect(() => {
-    if (!pickerOpen || !activeRequestId) return;
-    const timer = window.setInterval(async () => {
-      const latest = await loadSubscription();
-      if (latest?.effectivePlan === "PREMIUM" && !latest.pendingRequest) {
-        setPickerOpen(false);
-        setPaymentInstruction(null);
-        setActiveRequestId(null);
-        setFeedback({
-          type: "ok",
-          text: "Hệ thống đã nhận chuyển khoản VietQR và tự động kích hoạt gói Premium!",
-        });
-        await refreshMe();
-        notifySellerDataChanged();
-      }
-    }, 4000);
-    return () => window.clearInterval(timer);
-  }, [activeRequestId, loadSubscription, pickerOpen, refreshMe]);
-
   const handleCopy = (key: string, text: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text);
@@ -105,29 +86,27 @@ export default function SellerPlanCard() {
     }
   };
 
-  const handleVerifyPayment = async () => {
+  const handleReportPayment = async () => {
     if (!activeRequestId) return;
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await sellerSubscriptionApi.verifyPayment(activeRequestId);
-      const activated = Boolean(res.verified || res.alreadyActivated || res.activated);
+      const res = await sellerSubscriptionApi.reportPayment(
+        activeRequestId,
+        reportNote.trim() || undefined
+      );
       setFeedback({
-        type: activated ? "ok" : "err",
+        type: "ok",
         text: res.message,
       });
-      if (activated) {
-        setPickerOpen(false);
-        setPaymentInstruction(null);
-        setActiveRequestId(null);
-        await refreshMe();
-        notifySellerDataChanged();
-      }
+      setPickerOpen(false);
+      setReportNote("");
       await loadSubscription();
+      notifySellerDataChanged();
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Chưa xác nhận được giao dịch.",
+        text: err instanceof ApiError ? err.message : "Không thể gửi báo cáo cho Admin.",
       });
     } finally {
       setBusy(false);
@@ -194,7 +173,7 @@ export default function SellerPlanCard() {
                 }.`
               : `Gói FREE cho phép ${sub?.monthlyUsedCount ?? 0}/${
                   sub?.monthlyFreeProductLimit ?? 10
-                } sản phẩm/tháng. Quét VietQR thanh toán để hệ thống tự động kích hoạt Premium ngay lập tức.`}
+                } sản phẩm/tháng. Quét VietQR chuyển khoản rồi bấm Báo cáo cho Admin để được duyệt và kích hoạt gói Premium.`}
           </p>
         </div>
 
@@ -345,15 +324,28 @@ export default function SellerPlanCard() {
                 </div>
               </div>
 
+              <div className="space-y-2">
+                <label className="block text-[11px] font-semibold text-[#55433d]">
+                  Ghi chú chuyển khoản cho Admin (tùy chọn)
+                </label>
+                <input
+                  type="text"
+                  value={reportNote}
+                  onChange={(e) => setReportNote(e.target.value)}
+                  placeholder="Ví dụ: Đã CK từ Vietcombank - Nguyễn Văn A"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[#dbc1b9] bg-white text-xs text-[#231a11] focus:outline-none focus:border-[#974226]"
+                />
+              </div>
+
               <button
                 type="button"
                 disabled={busy}
-                onClick={handleVerifyPayment}
-                className="w-full py-2.5 rounded-xl bg-[#556138] hover:bg-[#3f4b25] text-white text-xs font-bold disabled:opacity-60"
+                onClick={handleReportPayment}
+                className="w-full py-2.5 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60"
               >
                 {busy
-                  ? "Đang kiểm tra giao dịch ngân hàng..."
-                  : "Tôi đã chuyển khoản — Xác minh & Kích hoạt ngay"}
+                  ? "Đang gửi báo cáo cho Admin..."
+                  : "Báo cáo đã chuyển khoản cho Admin"}
               </button>
             </div>
           )}
