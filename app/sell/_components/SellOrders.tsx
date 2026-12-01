@@ -70,6 +70,20 @@ export default function SellOrders() {
     }
   };
 
+  const confirmPayment = async (order: Order) => {
+    if (!window.confirm("Bạn đã nhận đủ tiền chuyển khoản của người mua trong tài khoản ngân hàng?")) return;
+    setBusyId(order.id);
+    setMessage("");
+    try {
+      const res = await ordersApi.confirmPayment(order.id);
+      setOrders((current) => current.map((item) => (item.id === order.id ? res.data : item)));
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể xác nhận thanh toán.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   if (loading) return <p className="text-sm text-[#88726c]">Đang tải...</p>;
 
   const toShip = orders.filter((order) => order.status === "CONFIRMED" || order.status === "PAID").length;
@@ -109,15 +123,13 @@ export default function SellOrders() {
                   {order.note && <p className="mt-1 text-xs text-[#88726c]">Ghi chú: {order.note}</p>}
                 </div>
                 <div className="rounded-xl bg-[#fff8f5] border border-[#f2dfd1] p-3 space-y-1">
-                  <div className="flex justify-between"><span className="text-[#55433d]">Giá bán</span><span>{formatVnd(order.totalPrice)}</span></div>
-                  <div className="flex justify-between"><span className="text-[#55433d]">Phí sàn</span><span>- {formatVnd(order.platformFeeAmount ?? 0)}</span></div>
-                  <div className="flex justify-between border-t border-[#f2dfd1] pt-1 font-bold"><span>Bạn nhận</span><span className="text-[#974226]">{formatVnd(payout)}</span></div>
+                  <div className="flex justify-between font-bold"><span>Tiền người mua chuyển</span><span className="text-[#974226]">{formatVnd(order.totalPrice + order.shippingFee)}</span></div>
                   <p className="text-[11px] text-[#88726c] pt-1">
-                    {order.payoutPaidAt
-                      ? `Sàn đã chuyển tiền ${formatDate(order.payoutPaidAt)}`
-                      : order.status === "COMPLETED"
-                      ? "Đơn hoàn tất, sàn sẽ chuyển tiền cho bạn."
-                      : "Sàn chuyển tiền sau khi người mua xác nhận đã nhận hàng."}
+                    {order.paymentStatus === "PAID"
+                      ? "Bạn đã xác nhận nhận tiền."
+                      : order.buyerMarkedPaidAt
+                      ? "Người mua báo đã chuyển khoản. Kiểm tra tài khoản ngân hàng rồi bấm “Đã nhận tiền”."
+                      : "Đang chờ người mua chuyển khoản vào tài khoản của bạn."}
                   </p>
                 </div>
               </div>
@@ -132,6 +144,15 @@ export default function SellOrders() {
                     Đã gửi hàng
                   </button>
                 )}
+                {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
+                  <button
+                    disabled={busyId === order.id}
+                    onClick={() => confirmPayment(order)}
+                    className="px-5 py-2 rounded-full bg-[#556138] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60"
+                  >
+                    Đã nhận tiền
+                  </button>
+                )}
                 {order.status === "PENDING" && (
                   <button
                     disabled={busyId === order.id}
@@ -144,7 +165,7 @@ export default function SellOrders() {
                 {(order.status === "CONFIRMED" || order.status === "PAID") && (
                   <button
                     disabled={busyId === order.id}
-                    onClick={() => change(order, "CANCELLED", "Huỷ đơn đã thanh toán: admin sẽ hoàn tiền cho người mua và bạn bị trừ 10 điểm uy tín. Vẫn huỷ?")}
+                    onClick={() => change(order, "CANCELLED", "Huỷ đơn đã thanh toán: bạn phải tự hoàn tiền cho người mua và bị trừ điểm uy tín. Vẫn huỷ?")}
                     className="px-5 py-2 rounded-full text-sm font-semibold text-[#ba1a1a] hover:bg-[#ffdad6] disabled:opacity-60"
                   >
                     Huỷ và hoàn tiền

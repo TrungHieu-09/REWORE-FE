@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import BankQr from "../../components/BankQr";
+import OrderPaymentPanel from "../../components/OrderPaymentPanel";
 import Footer from "../../components/Footer";
 import Navbar from "../../components/Navbar";
 import UserAvatar from "../../components/UserAvatar";
@@ -17,7 +17,6 @@ import {
   sellerDisplayName,
   type Order,
   type OrderStatus,
-  type PaymentInfo,
 } from "../../lib/api";
 
 const formatVnd = (amount: number) =>
@@ -107,12 +106,9 @@ export default function OrderDetailPage() {
   const { user, isLoggedIn, isLoading: authLoading } = useAuth();
 
   const [order, setOrder] = useState<Order | null>(null);
-  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [uploadingProof, setUploadingProof] = useState(false);
-  const [proofMessage, setProofMessage] = useState("");
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
@@ -135,10 +131,6 @@ export default function OrderDetailPage() {
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-    ordersApi
-      .paymentInfo()
-      .then((res) => setPaymentInfo(res.data))
-      .catch(() => undefined);
   }, [authLoading, isLoggedIn, load, router]);
 
   const status = order?.status;
@@ -178,26 +170,8 @@ export default function OrderDetailPage() {
     }
   };
 
-  const handleUploadProof = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !order) return;
-    setUploadingProof(true);
-    setProofMessage("");
-    setMessage("");
-    try {
-      const res = await ordersApi.uploadPaymentProof(order.id, file);
-      setOrder(res.data);
-      setProofMessage(res.message || "Đã tải lên ảnh minh chứng thanh toán.");
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : "Không thể tải lên ảnh minh chứng.");
-    } finally {
-      setUploadingProof(false);
-      e.target.value = "";
-    }
-  };
-
+  const memo = order ? `RW-${order.id.slice(-8).toUpperCase()}` : "";
   const total = order ? order.totalPrice + order.shippingFee : 0;
-  const memo = order ? `${paymentInfo?.memoPrefix ?? "RW-"}${order.id.slice(-8).toUpperCase()}` : "";
   const shipping = parseShipping(order?.shippingAddress);
   const image = order?.product?.images?.[0] ? apiAssetUrl(order.product.images[0]) : "";
   const steps = order ? buildSteps(order) : [];
@@ -270,30 +244,7 @@ export default function OrderDetailPage() {
               {unpaid && isBuyer && (
                 <section className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 md:p-8">
                   <h2 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold mb-4">Thanh toán</h2>
-                  {paymentInfo?.configured ? (
-                    <>
-                      <BankQr info={paymentInfo} amount={total} memo={memo} />
-                      <p className="mt-3 text-center text-sm">Số tiền: <strong>{formatVnd(total)}</strong></p>
-                    </>
-                  ) : (
-                    <p className="text-sm text-[#8b4c09]">Sàn chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ admin.</p>
-                  )}
-                  <div className="mt-5 pt-5 border-t border-[#f2dfd1] flex flex-col items-center gap-2 text-center">
-                    <p className="text-xs text-[#55433d]">
-                      Nếu đã chuyển khoản nhưng đơn chưa tự cập nhật, bạn có thể gửi ảnh bill để Admin kiểm tra:
-                    </p>
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#974226] text-[#974226] hover:bg-[#feeadc] text-xs font-semibold cursor-pointer transition-colors">
-                      <span className="material-symbols-outlined text-[16px]">upload_file</span>
-                      <span>{uploadingProof ? "Đang tải lên..." : order.qrCodeRef ? "Cập nhật ảnh bill" : "Tải lên ảnh bill"}</span>
-                      <input type="file" accept="image/*" className="hidden" disabled={uploadingProof} onChange={handleUploadProof} />
-                    </label>
-                    {proofMessage && <p className="text-xs font-medium text-[#556138]">{proofMessage}</p>}
-                    {order.qrCodeRef && (
-                      <a href={apiAssetUrl(order.qrCodeRef)} target="_blank" rel="noreferrer" className="text-xs text-[#974226] font-semibold hover:underline">
-                        Xem ảnh bill đã gửi
-                      </a>
-                    )}
-                  </div>
+                  <OrderPaymentPanel order={order} onChange={setOrder} />
                   <p className="mt-4 text-xs text-[#88726c] text-center">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín.</p>
                 </section>
               )}

@@ -72,7 +72,7 @@ export default function PayoutInfo() {
       <div>
         <h2 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold">Nhận tiền bán hàng</h2>
         <p className="text-sm text-[#55433d] mt-1">
-          Sau khi người mua xác nhận nhận hàng, sàn trừ phí và chuyển phần còn lại vào tài khoản này. Chưa điền thì sàn chưa chuyển tiền cho bạn được.
+          Người mua chuyển khoản thẳng vào tài khoản này (mã QR hiện ở trang thanh toán của họ). Cần điền đủ ngân hàng, số tài khoản và tên chủ tài khoản trước khi đăng bán.
         </p>
       </div>
 

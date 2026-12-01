@@ -245,6 +245,7 @@ export type Order = {
   shippingAddress: string | null;
   note: string | null;
   paidAt: string | null;
+  buyerMarkedPaidAt?: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
   platformFeeRate?: number | null;
@@ -387,6 +388,41 @@ export type PaymentInfo = {
   accountNumber: string;
   accountName: string;
   memoPrefix: string;
+};
+
+export type OrderPaymentInfo = PaymentInfo & {
+  payeeType: "SELLER";
+  shopName: string;
+  amount: number;
+  transferContent: string;
+  qrUrl: string;
+};
+
+export type WalletTransaction = {
+  id: string;
+  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND";
+  amount: number;
+  balanceAfter: number;
+  note: string | null;
+  createdAt: string;
+};
+
+export type WalletInfo = {
+  balance: number;
+  feePercent: number;
+  minTopup: number;
+  transactions: WalletTransaction[];
+  topup: {
+    configured: boolean;
+    bankName: string;
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+    transferContent: string;
+    amount: number;
+    qrUrl: string;
+    autoDetect: boolean;
+  };
 };
 
 export type SellerSalesReport = {
@@ -905,6 +941,12 @@ export const conversationsApi = {
     }),
 };
 
+export const walletApi = {
+  get: (amount?: number) =>
+    apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
+  balance: () => apiRequest<ApiItemResponse<{ balance: number }>>("/api/wallet/balance", { auth: true }),
+};
+
 export const ordersApi = {
   list: (query?: OrderListQuery) =>
     apiRequest<ApiListResponse<Order>>(`/api/orders${toQueryString(query)}`, {
@@ -922,7 +964,11 @@ export const ordersApi = {
       auth: true,
       body: JSON.stringify(payload),
     }),
-  paymentInfo: () => apiRequest<ApiItemResponse<PaymentInfo>>("/api/orders/payment-info", { auth: true }),
+  paymentInfoFor: (id: string) => apiRequest<ApiItemResponse<OrderPaymentInfo>>(`/api/orders/${id}/payment-info`, { auth: true }),
+  buyerPaid: (id: string) =>
+    apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/buyer-paid`, { method: "POST", auth: true }),
+  confirmPayment: (id: string) =>
+    apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/confirm-payment`, { method: "POST", auth: true }),
   uploadPaymentProof: (id: string, file: File) => {
     const formData = new FormData();
     formData.append("paymentProof", file);

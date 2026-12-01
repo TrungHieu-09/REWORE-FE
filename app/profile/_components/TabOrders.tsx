@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import BankQr from "@/app/components/BankQr";
-import { ApiError, ordersApi, reportsApi, sellerDisplayName, type Order, type OrderStatus, type PaymentInfo } from "@/app/lib/api";
+import OrderPaymentPanel from "@/app/components/OrderPaymentPanel";
+import { ApiError, ordersApi, reportsApi, sellerDisplayName, type Order, type OrderStatus, } from "@/app/lib/api";
 
 function formatVND(amount: number) {
   return "₫" + new Intl.NumberFormat("vi-VN").format(amount);
@@ -27,14 +27,6 @@ export default function TabOrders() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
-
-  useEffect(() => {
-    ordersApi
-      .paymentInfo()
-      .then((res) => setPaymentInfo(res.data))
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,16 +147,9 @@ export default function TabOrders() {
                   </p>
                   {(order.paymentStatus ?? "UNPAID") === "UNPAID" && order.status === "PENDING" && (
                     <div className="mt-3 rounded-xl border border-[#f3cca0] bg-[#fff8f0] p-3 text-xs text-[#55443d] space-y-1">
-                      <p className="font-semibold text-[#7b4a10]">Chuyển khoản cho REWORE để thanh toán</p>
-                      {paymentInfo?.configured ? (
-                        <>
-                          <BankQr info={paymentInfo} amount={order.totalPrice + order.shippingFee} memo={`${paymentInfo.memoPrefix}${order.id.slice(-8).toUpperCase()}`} />
-                          <p className="text-center">Số tiền: <strong>{formatVND(order.totalPrice + order.shippingFee)}</strong></p>
-                        </>
-                      ) : (
-                        <p>Sàn chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ admin.</p>
-                      )}
-                      <p className="text-[#88726c]">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín. Đơn tự cập nhật khi sàn nhận được tiền, không cần gửi bill.</p>
+                      <p className="font-semibold text-[#7b4a10]">Chuyển khoản trực tiếp cho người bán</p>
+                      <OrderPaymentPanel order={order} />
+                      <p className="text-[#88726c]">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín. Đơn chuyển sang &quot;Đã thanh toán&quot; khi người bán xác nhận đã nhận tiền.</p>
                     </div>
                   )}
                 </div>

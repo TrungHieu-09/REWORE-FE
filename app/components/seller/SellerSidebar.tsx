@@ -13,6 +13,7 @@ const navItems = [
   { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
   { icon: "storefront", label: "Xem hàng", href: "/seller/browse" },
+  { icon: "account_balance_wallet", label: "Ví của tôi", href: "/seller/wallet" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
   { icon: "settings", label: "Settings", href: "/seller/settings" },

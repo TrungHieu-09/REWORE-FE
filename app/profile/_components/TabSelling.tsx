@@ -6,12 +6,14 @@ import { useAuth } from "@/app/context/AuthContext";
 import MyListings from "@/app/sell/_components/MyListings";
 import PayoutInfo from "@/app/sell/_components/PayoutInfo";
 import SellForm from "@/app/sell/_components/SellForm";
+import WalletPanel from "@/app/components/WalletPanel";
 import SellOrders from "@/app/sell/_components/SellOrders";
 
 const SUBTABS = [
   { key: "new", label: "Đăng bán", icon: "add_circle" },
   { key: "items", label: "Đồ đang bán", icon: "inventory_2" },
   { key: "orders", label: "Đơn cần giao", icon: "local_shipping" },
+  { key: "wallet", label: "Ví", icon: "account_balance_wallet" },
   { key: "payout", label: "Nhận tiền", icon: "account_balance" },
 ] as const;
 type SubTab = (typeof SUBTABS)[number]["key"];
@@ -62,6 +64,7 @@ export default function TabSelling() {
       {sub === "new" && <SellForm stacked onPosted={() => setRefreshKey((value) => value + 1)} />}
       {sub === "items" && <MyListings refreshKey={refreshKey} />}
       {sub === "orders" && <SellOrders />}
+      {sub === "wallet" && <WalletPanel />}
       {sub === "payout" && <PayoutInfo key={refreshKey} />}
     </div>
   );

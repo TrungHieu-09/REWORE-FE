@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { bankQrUrl } from "@/app/components/BankQr";
+import OrderPaymentPanel from "@/app/components/OrderPaymentPanel";
 import { useRouter, useSearchParams } from "next/navigation";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
@@ -15,7 +15,6 @@ import {
   productsApi,
   sellerDisplayName,
   type Order,
-  type PaymentInfo,
   type Product,
 } from "../lib/api";
 
@@ -41,7 +40,6 @@ function CheckoutContent() {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
   // Chỉ lưu những gì người dùng đã gõ; ô chưa gõ lấy mặc định từ hồ sơ.
   const [edits, setEdits] = useState<Partial<Record<"receiverName" | "receiverPhone" | "shippingAddress" | "note", string>>>({});
   const form = {
@@ -53,7 +51,6 @@ function CheckoutContent() {
   const [submitting, setSubmitting] = useState(false);
   const [placed, setPlaced] = useState<Order | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [copied, setCopied] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -64,11 +61,10 @@ function CheckoutContent() {
     if (!productId) return;
 
     let cancelled = false;
-    Promise.allSettled([productsApi.get(productId), ordersApi.paymentInfo()]).then(([productResult, paymentResult]) => {
+    Promise.allSettled([productsApi.get(productId)]).then(([productResult]) => {
       if (cancelled) return;
       if (productResult.status === "fulfilled") setProduct(productResult.value.data);
       else setError(productResult.reason instanceof ApiError ? productResult.reason.message : "Không tải được sản phẩm.");
-      if (paymentResult.status === "fulfilled") setPaymentInfo(paymentResult.value.data);
       setLoading(false);
     });
 
@@ -142,23 +138,13 @@ function CheckoutContent() {
   const unpaidSeconds = placed
     ? Math.max(0, Math.floor((new Date(placed.createdAt).getTime() + unpaidHours * 3600000 - nowMs) / 1000))
     : 0;
-  const qrSrc = placed && paymentInfo?.configured ? bankQrUrl(paymentInfo, total, `${paymentInfo.memoPrefix}${placed.id.slice(-8).toUpperCase()}`) : "";
 
-  const copy = (key: string, value: string) => {
-    navigator.clipboard
-      ?.writeText(value)
-      .then(() => {
-        setCopied(key);
-        window.setTimeout(() => setCopied(""), 1800);
-      })
-      .catch(() => undefined);
-  };
 
+  const memo = placed ? `RW-${placed.id.slice(-8).toUpperCase()}` : "";
   const missingProduct = !productId;
   const shownError = missingProduct ? "Chưa chọn sản phẩm để thanh toán." : error;
 
   const image = product?.images?.[0] ? apiAssetUrl(product.images[0]) : "";
-  const memo = placed ? `${paymentInfo?.memoPrefix ?? "RW-"}${placed.id.slice(-8).toUpperCase()}` : "";
 
   return (
     <div className="bg-[#fff8f5] text-[#231a11] min-h-screen flex flex-col">
@@ -175,9 +161,9 @@ function CheckoutContent() {
             <span className="inline-block px-3 py-1 rounded-full bg-[#556138]/10 text-[#556138] text-xs font-semibold mb-2">
               Đơn {memo} đã được xác nhận
             </span>
-            <h1 className="font-[family-name:var(--font-playfair)] text-3xl font-bold mb-2">Đã nhận thanh toán, tiền được sàn giữ an toàn</h1>
+            <h1 className="font-[family-name:var(--font-playfair)] text-3xl font-bold mb-2">Người bán đã xác nhận nhận tiền</h1>
             <p className="text-sm text-[#55433d] max-w-md mx-auto">
-              REWORE đã nhận <strong className="text-[#231a11]">{formatVnd(total)}</strong>. Người bán đã được báo để chuẩn bị và giao hàng cho bạn.
+              Người bán đã nhận <strong className="text-[#231a11]">{formatVnd(total)}</strong>. Người bán đã được báo để chuẩn bị và giao hàng cho bạn.
             </p>
 
             <div className="mt-8 p-5 bg-[#fff1e8] rounded-2xl border border-[#feeadc] text-left">
@@ -230,78 +216,23 @@ function CheckoutContent() {
           <section className="max-w-[540px] mx-auto">
             <div className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 sm:p-8 text-center">
               <span className="inline-block px-3 py-1 rounded-full bg-[#ffdbd0]/60 text-[#7b2e14] text-xs font-semibold mb-3">
-                Chuyển khoản qua VietQR
+                Chuyển khoản cho người bán
               </span>
               <h1 className="font-[family-name:var(--font-playfair)] text-3xl font-bold">Quét mã để thanh toán</h1>
-              <p className="text-sm text-[#55433d] mt-1">Mở app ngân hàng bất kỳ và quét mã. Số tiền và nội dung đã điền sẵn.</p>
+              <p className="text-sm text-[#55433d] mt-1">Chuyển khoản xong, bấm &quot;Tôi đã chuyển khoản&quot; để người bán xác nhận.</p>
 
               <div className="my-5 py-3 px-6 rounded-2xl bg-[#fff1e8] border border-[#feeadc] inline-block">
                 <span className="text-[11px] text-[#55433d] block uppercase tracking-wider">Số tiền cần thanh toán</span>
                 <span className="font-[family-name:var(--font-playfair)] text-3xl font-bold text-[#974226]">{formatVnd(total)}</span>
               </div>
 
-              {paymentInfo?.configured ? (
-                <>
-                  <div className="w-64 mx-auto p-3 bg-white rounded-3xl border-2 border-[#974226]/30 shadow-md flex items-center justify-center min-h-[16rem]">
-                    {qrSrc ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={qrSrc} alt="Mã QR VietQR" className="w-full h-auto rounded-2xl" />
-                    ) : (
-                      <p className="text-xs text-[#88726c] px-4">Chưa có mã ngân hàng cho QR. Hãy chuyển khoản theo thông tin bên dưới.</p>
-                    )}
-                  </div>
+              {placed && <OrderPaymentPanel order={placed} onChange={setPlaced} />}
 
-                  <div className="mt-4 flex items-center justify-center gap-2 text-xs text-[#8b4c09]">
-                    <span className="material-symbols-outlined text-[18px]">schedule</span>
-                    <span>
-                      Đơn được giữ trong: <strong className="font-mono text-[#974226] text-sm">{formatHms(unpaidSeconds)}</strong>
-                    </span>
-                  </div>
-
-                  <div className="mt-6 text-left space-y-3 bg-[#fff1e8] p-4 sm:p-5 rounded-2xl border border-[#feeadc] text-xs">
-                    <div className="flex justify-between items-center gap-3">
-                      <span className="text-[#55433d]">Ngân hàng</span>
-                      <span className="font-bold text-right">{paymentInfo.bankName}</span>
-                    </div>
-                    <div className="flex justify-between items-center gap-3 pt-2 border-t border-[#feeadc]">
-                      <div>
-                        <span className="text-[#55433d] block">Số tài khoản</span>
-                        <span className="font-mono font-bold text-base">{paymentInfo.accountNumber}</span>
-                      </div>
-                      <button type="button" onClick={() => copy("account", paymentInfo.accountNumber)} className="px-3 py-1.5 rounded-lg bg-white border border-[#dbc1b9] text-[#974226] hover:bg-[#ffdbd0]/40 font-semibold flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px]">{copied === "account" ? "check" : "content_copy"}</span>
-                        {copied === "account" ? "Đã chép" : "Chép"}
-                      </button>
-                    </div>
-                    <div className="flex justify-between items-center gap-3 pt-2 border-t border-[#feeadc]">
-                      <span className="text-[#55433d]">Chủ tài khoản</span>
-                      <span className="font-bold text-right">{paymentInfo.accountName}</span>
-                    </div>
-                    <div className="flex justify-between items-center gap-3 pt-2 border-t border-[#feeadc]">
-                      <div>
-                        <span className="text-[#55433d] block">Nội dung chuyển khoản</span>
-                        <span className="font-mono font-bold text-base text-[#974226]">{memo}</span>
-                      </div>
-                      <button type="button" onClick={() => copy("memo", memo)} className="px-3 py-1.5 rounded-lg bg-white border border-[#dbc1b9] text-[#974226] hover:bg-[#ffdbd0]/40 font-semibold flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[14px]">{copied === "memo" ? "check" : "content_copy"}</span>
-                        {copied === "memo" ? "Đã chép" : "Chép"}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-[#88726c] pt-1">Vui lòng giữ nguyên nội dung chuyển khoản để hệ thống tự nhận tiền.</p>
-                  </div>
-                </>
-              ) : (
-                <p className="rounded-2xl bg-[#fff2de] border border-[#f3cca0] p-4 text-sm text-[#8b4c09]">
-                  Sàn chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ admin.
-                </p>
-              )}
-
-              <div className="mt-6 flex items-center justify-center gap-3 p-3 rounded-xl bg-[#feeadc]/60 text-xs text-[#55433d]">
-                <svg className="animate-spin h-4 w-4 text-[#974226]" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                <span>Đang chờ nhận tiền, trang tự cập nhật khi bạn chuyển khoản xong.</span>
+              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-[#8b4c09]">
+                <span className="material-symbols-outlined text-[18px]">schedule</span>
+                <span>
+                  Đơn được giữ trong: <strong className="font-mono text-[#974226] text-sm">{formatHms(unpaidSeconds)}</strong>
+                </span>
               </div>
 
               <div className="mt-4 flex items-center justify-center gap-4 text-xs">

@@ -2,7 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/app/lib/categories";
-import { ApiError, authApi, productsApi, sellerApi, type ProductCondition, type ReputationInfo } from "@/app/lib/api";
+import { ApiError, authApi, productsApi, sellerApi, walletApi, type ProductCondition, type ReputationInfo } from "@/app/lib/api";
 
 type Form = {
   title: string;
@@ -49,10 +49,12 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
   const [done, setDone] = useState(false);
   const [reputation, setReputation] = useState<ReputationInfo | null>(null);
   const [feeRate, setFeeRate] = useState(5);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
 
   useEffect(() => {
     authApi.reputation().then((res) => setReputation(res.data)).catch(() => undefined);
     sellerApi.stats().then((res) => setFeeRate(res.data.platformFees.rate)).catch(() => undefined);
+    walletApi.get().then((res) => { setFeeRate(res.data.feePercent); setWalletBalance(res.data.balance); }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
       setImages([]);
       setForm(EMPTY);
       setDone(true);
+      walletApi.get().then((res) => setWalletBalance(res.data.balance)).catch(() => undefined);
       onPosted();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -262,16 +265,20 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
       </div>
 
       <aside className={`${stacked ? "" : "lg:col-span-4 lg:sticky lg:top-28 "}bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 space-y-4`}>
-        <h3 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold">Bạn sẽ nhận</h3>
+        <h3 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold">Phí đăng bán</h3>
         <div className="space-y-2 text-sm text-[#55433d]">
           <div className="flex justify-between"><span>Giá bán</span><span className="font-medium text-[#231a11]">{formatVnd(price)}</span></div>
-          <div className="flex justify-between"><span>Phí sàn ({feeRate}%)</span><span className="font-medium text-[#231a11]">- {formatVnd(fee)}</span></div>
+          <div className="flex justify-between"><span>Phí sàn ({feeRate}%) trừ vào ví</span><span className="font-medium text-[#231a11]">{formatVnd(fee)}</span></div>
+          <div className="flex justify-between"><span>Số dư ví</span><span className={`font-medium ${walletBalance !== null && walletBalance < fee ? "text-[#ba1a1a]" : "text-[#231a11]"}`}>{walletBalance === null ? "..." : formatVnd(walletBalance)}</span></div>
           <div className="pt-3 border-t border-[#f2dfd1] flex justify-between items-baseline">
-            <span className="font-bold text-[#231a11]">Tiền về tay bạn</span>
-            <span className="font-[family-name:var(--font-playfair)] text-2xl font-bold text-[#974226]">{formatVnd(price - fee)}</span>
+            <span className="font-bold text-[#231a11]">Người mua trả bạn</span>
+            <span className="font-[family-name:var(--font-playfair)] text-2xl font-bold text-[#974226]">{formatVnd(price)}</span>
           </div>
         </div>
-        <p className="text-xs text-[#88726c]">Phí chỉ tính khi đơn hoàn tất. Sàn giữ tiền của người mua và chuyển cho bạn sau khi họ xác nhận đã nhận hàng.</p>
+        {walletBalance !== null && fee > walletBalance && (
+          <p className="rounded-xl bg-[#fff2de] px-4 py-3 text-xs text-[#8b4c09]">Ví chưa đủ để trả phí. Vào tab &quot;Ví&quot; để nạp thêm tiền trước khi đăng.</p>
+        )}
+        <p className="text-xs text-[#88726c]">Người mua chuyển tiền thẳng vào tài khoản ngân hàng của bạn. Phí sàn được trừ từ ví khi đăng và hoàn lại nếu admin từ chối món đồ.</p>
 
         {submitError && <p className="rounded-xl bg-[#ffdad6] px-4 py-3 text-sm text-[#93000a]">{submitError}</p>}
 
