@@ -7,7 +7,7 @@ export default function CtaBanner() {
             <h2 className="cta-title">Sẵn sàng cho quần áo một câu chuyện mới?</h2>
             <p className="cta-sub">Bán đồ bạn không dùng nữa hoặc săn đồ 2hand giá tốt. Sàn giữ tiền hộ cả người mua và người bán.</p>
             <div className="cta-actions">
-              <a href="/seller/products/new" className="btn-cta-light" id="cta-start-btn">
+              <a href="/profile#selling" className="btn-cta-light" id="cta-start-btn">
                 <span className="material-symbols-outlined" style={{ fontSize: 18 }}>storefront</span>
                 Bắt đầu bán đồ
               </a>

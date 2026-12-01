@@ -17,7 +17,7 @@ export function apiAssetUrl(value?: string | null, fallback = "") {
 }
 
 export type Role = "BUYER" | "SELLER" | "ADMIN";
-export type ProductStatus = "ACTIVE" | "SOLD" | "AUCTION" | "INACTIVE" | "HIDDEN" | "REMOVED";
+export type ProductStatus = "ACTIVE" | "SOLD" | "AUCTION" | "INACTIVE" | "HIDDEN" | "REMOVED" | "PENDING_REVIEW" | "REJECTED";
 export type ProductAvailabilityStatus = "upcoming_drop" | "available" | "held" | "sold";
 export type ProductCondition = "NEW" | "LIKE_NEW" | "GOOD" | "FAIR" | "POOR";
 export type AuctionStatus = "UPCOMING" | "LIVE" | "ENDED" | "CANCELLED";
@@ -173,6 +173,7 @@ export type MeResponse = {
 
 export type Product = {
   id: string;
+  reviewNote?: string | null;
   title: string;
   description: string;
   price: number;
@@ -796,6 +797,7 @@ export const usersApi = {
 };
 
 export const productsApi = {
+  // auth: true để chủ shop thấy cả món đang chờ duyệt, bị từ chối hay ẩn khi lọc theo sellerId của mình.
   list: (query?: ProductListQuery) =>
     apiRequest<ApiListResponse<Product>>(`/api/products${toQueryString(query)}`, { auth: true }),
   // auth: true để server biết ai đang xem (ví dụ sản phẩm đang được chính bạn giữ).
@@ -1266,6 +1268,17 @@ export const adminApi = {
     ),
   hideProduct: (id: string, reason: string) =>
     apiRequest<ApiItemResponse<Product>>(`/api/admin/products/${id}/hide`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify({ reason }),
+    }),
+  approveProduct: (id: string) =>
+    apiRequest<ApiItemResponse<Product> & { message: string }>(`/api/admin/products/${id}/approve`, {
+      method: "PATCH",
+      auth: true,
+    }),
+  rejectProduct: (id: string, reason: string) =>
+    apiRequest<ApiItemResponse<Product> & { message: string }>(`/api/admin/products/${id}/reject`, {
       method: "PATCH",
       auth: true,
       body: JSON.stringify({ reason }),

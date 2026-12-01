@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, setPendingOtpEmail } from "@/app/lib/api";
 import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
@@ -15,7 +15,12 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, user, isLoggedIn, isLoading } = useAuth();
+
+  // Đã đăng nhập thì không ở lại trang này; dùng replace để nút Back không quay về trang đăng nhập.
+  useEffect(() => {
+    if (!isLoading && isLoggedIn && user) router.replace(getRoleHomeRoute(user));
+  }, [isLoading, isLoggedIn, user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,7 +30,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const signedInUser = await login(email, password);
-      router.push(getRoleHomeRoute(signedInUser));
+      router.replace(getRoleHomeRoute(signedInUser));
     } catch (err) {
       if (err instanceof ApiError && err.requiresOtp) {
         const otpEmail = err.email ?? email.trim();

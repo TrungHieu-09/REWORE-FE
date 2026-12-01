@@ -625,8 +625,8 @@ function ShopContent() {
                 type="button"
                 onClick={() => setViewMode("feed")}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "feed"
-                    ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
-                    : "text-[#55433d] hover:text-[#231a11]"
+                  ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                  : "text-[#55433d] hover:text-[#231a11]"
                   }`}
                 title="Xem dạng feed dọc giống Instagram"
               >
@@ -637,8 +637,8 @@ function ShopContent() {
                 type="button"
                 onClick={() => setViewMode("grid")}
                 className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "grid"
-                    ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
-                    : "text-[#55433d] hover:text-[#231a11]"
+                  ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                  : "text-[#55433d] hover:text-[#231a11]"
                   }`}
                 title="Xem dạng lưới 4 cột"
               >
@@ -705,8 +705,8 @@ function ShopContent() {
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
                     className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${isActive
-                        ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
-                        : "bg-white/90 border border-[#231a11]/10 hover:border-[#974226]/50 text-[#55433d] hover:text-[#231a11]"
+                      ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                      : "bg-white/90 border border-[#231a11]/10 hover:border-[#974226]/50 text-[#55433d] hover:text-[#231a11]"
                       }`}
                   >
                     {cat}
@@ -724,8 +724,8 @@ function ShopContent() {
                     key={tab.value}
                     onClick={() => setActiveAvailability(tab.value)}
                     className={`px-3 py-1 rounded-full transition-all whitespace-nowrap ${isSelected
-                        ? "bg-white text-[#974226] shadow-xs font-bold"
-                        : "text-[#55433d] hover:text-[#231a11]"
+                      ? "bg-white text-[#974226] shadow-xs font-bold"
+                      : "text-[#55433d] hover:text-[#231a11]"
                       }`}
                   >
                     {tab.label}
@@ -743,8 +743,8 @@ function ShopContent() {
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "cond" ? null : "cond")}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedCondition
-                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
-                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                    : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
                     }`}
                 >
                   <span>{selectedCondition ? `Cond: ${selectedCondition}` : "Condition"}</span>
@@ -774,8 +774,8 @@ function ShopContent() {
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "price" ? null : "price")}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedPriceRange
-                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
-                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                    : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
                     }`}
                 >
                   <span>{selectedPriceRange ? "Price filtered" : "Price"}</span>
@@ -810,8 +810,8 @@ function ShopContent() {
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "style" ? null : "style")}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedStyle
-                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
-                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                    : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
                     }`}
                 >
                   <span>{selectedStyle ? `Style: ${selectedStyle}` : "Style"}</span>
@@ -1274,8 +1274,8 @@ function ProductCard({
             }}
             aria-label="Yêu thích"
             className={`absolute top-3 right-3 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all duration-200 z-10 border ${item.isWishlist
-                ? "bg-white text-[#974226] border-[#974226]/20 shadow-sm scale-105"
-                : "bg-white/75 hover:bg-white text-[#231a11] border-white/50 shadow-xs"
+              ? "bg-white text-[#974226] border-[#974226]/20 shadow-sm scale-105"
+              : "bg-white/75 hover:bg-white text-[#231a11] border-white/50 shadow-xs"
               }`}
             title="Wishlist"
           >
@@ -1330,8 +1330,8 @@ function ProductCard({
                 onActionClick();
               }}
               className={`w-full py-2.5 backdrop-blur-md rounded-full text-xs font-semibold shadow-lg transition-all flex items-center justify-center gap-1.5 active:scale-95 ${item.isWishlist
-                  ? "bg-[#e6efd2]/95 text-[#3d4a22] hover:bg-[#dae9b5]"
-                  : "bg-[#556138]/95 text-white hover:bg-[#3f4b25]"
+                ? "bg-[#e6efd2]/95 text-[#3d4a22] hover:bg-[#dae9b5]"
+                : "bg-[#556138]/95 text-white hover:bg-[#3f4b25]"
                 }`}
             >
               <span
@@ -1362,8 +1362,8 @@ function ProductCard({
                 }
               }}
               className={`w-full py-2.5 rounded-full text-xs font-semibold shadow-lg backdrop-blur-md transition-all flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-70 ${inCart
-                  ? "bg-white/95 text-[#3f4b25] border border-[#556138]/25 hover:bg-[#f2f6e6]"
-                  : "bg-[#231a11]/92 text-[#fff8f5] hover:bg-[#974226]"
+                ? "bg-white/95 text-[#3f4b25] border border-[#556138]/25 hover:bg-[#f2f6e6]"
+                : "bg-[#231a11]/92 text-[#fff8f5] hover:bg-[#974226]"
                 }`}
             >
               <span className="material-symbols-outlined text-[16px]">{inCart ? "check" : "shopping_bag"}</span>

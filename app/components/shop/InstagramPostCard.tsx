@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { categoryLabel } from "@/app/lib/categories";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -53,12 +54,12 @@ function formatRelativeTime(iso?: string): string {
   if (hours < 24) return `${hours} giờ trước`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days} ngày trước`;
-  return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(new Date(iso)).replace(/-/g, "/");
 }
 
 const BADGE_STYLE: Record<FeedPostBadge, { label: string; cls: string }> = {
   available: { label: "Còn hàng", cls: "bg-[#e6efd2] text-[#3d4a22]" },
-  upcoming: { label: "Upcoming Drop", cls: "bg-[#556138] text-white" },
+  upcoming: { label: "Sắp mở bán", cls: "bg-[#556138] text-white" },
   auction: { label: "Đấu giá Live", cls: "bg-[#3b2550] text-white" },
   held: { label: "Đang giữ 15p", cls: "bg-[#fff2de] text-[#974226]" },
   sold: { label: "Đã bán", cls: "bg-[#ede1d2] text-[#655d52]" },
@@ -146,7 +147,7 @@ export default function InstagramPostCard({
               )}
             </div>
             <p className="text-[11px] text-[#88726c] truncate">
-              {formatRelativeTime(item.createdAt)} · {item.category}
+              {formatRelativeTime(item.createdAt)} · {categoryLabel(item.category)}
             </p>
           </div>
         </div>
@@ -168,7 +169,7 @@ export default function InstagramPostCard({
 
       {/* 2. Interactive Multi-Photo Portrait Carousel Stage (4:5) */}
       <div
-        className="relative aspect-[4/5] w-full bg-[#f5ebe1] overflow-hidden select-none"
+        className="relative aspect-square w-full bg-[#f5ebe1] overflow-hidden select-none"
         onDoubleClick={handleDoubleClick}
         onTouchStart={(e) => {
           touchStartX.current = e.changedTouches[0]?.clientX ?? null;

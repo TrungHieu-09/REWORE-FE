@@ -244,8 +244,8 @@ export default function SellerDashboard() {
           </div>
 
           <div className="mt-6 text-center">
-            <Link href="/profile" className="text-[13px] font-semibold text-[#974226] hover:underline underline-offset-4">
-              ← Back to Profile
+            <Link href="/seller/profile" className="text-[13px] font-semibold text-[#974226] hover:underline underline-offset-4">
+              ← Hồ sơ shop
             </Link>
           </div>
         </>

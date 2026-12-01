@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, formatVnd } from "../../lib/api";
+import { apiAssetUrl, apiFetch, formatVnd } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import {
   STORY_REACTION_EMOJIS,
@@ -370,7 +370,7 @@ export default function FacebookStoryViewer({
                       {user?.avatar ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={user.avatar}
+                          src={apiAssetUrl(user.avatar) || undefined}
                           alt={myDisplayName}
                           className="w-full h-full object-cover"
                         />
@@ -450,7 +450,7 @@ export default function FacebookStoryViewer({
                         {grp.author.avatar ? (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
-                            src={grp.author.avatar}
+                            src={apiAssetUrl(grp.author.avatar) || undefined}
                             alt={label}
                             className="w-full h-full object-cover"
                           />
@@ -561,7 +561,7 @@ export default function FacebookStoryViewer({
                 {currentStory.author.avatar ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={currentStory.author.avatar}
+                    src={apiAssetUrl(currentStory.author.avatar) || undefined}
                     alt={authorName}
                     className="w-full h-full object-cover"
                   />
@@ -711,7 +711,7 @@ export default function FacebookStoryViewer({
             ) : mediaUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
-                src={mediaUrl}
+                src={apiAssetUrl(mediaUrl) || undefined}
                 alt={currentStory.caption || authorName}
                 className="w-full h-full object-cover"
               />
@@ -770,7 +770,7 @@ export default function FacebookStoryViewer({
                     {dropProduct.images?.[0] && (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={dropProduct.images[0]}
+                        src={apiAssetUrl(dropProduct.images[0]) || undefined}
                         alt={dropProduct.title}
                         className="w-14 h-14 rounded-xl object-cover border border-white/15 shrink-0"
                       />
@@ -833,7 +833,7 @@ export default function FacebookStoryViewer({
                     {auction.product?.images?.[0] && (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={auction.product.images[0]}
+                        src={apiAssetUrl(auction.product.images[0]) || undefined}
                         alt={auction.product.title}
                         className="w-14 h-14 rounded-xl object-cover border border-white/15 shrink-0"
                       />
@@ -997,7 +997,7 @@ export default function FacebookStoryViewer({
                                 {v.avatar ? (
                                   /* eslint-disable-next-line @next/next/no-img-element */
                                   <img
-                                    src={v.avatar}
+                                    src={apiAssetUrl(v.avatar) || undefined}
                                     alt={v.name}
                                     className="w-full h-full object-cover"
                                   />
@@ -1085,7 +1085,7 @@ export default function FacebookStoryViewer({
                     {grp.author.avatar ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={grp.author.avatar}
+                        src={apiAssetUrl(grp.author.avatar) || undefined}
                         alt={label}
                         className="w-full h-full object-cover"
                       />

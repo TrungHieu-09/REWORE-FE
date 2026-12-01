@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PageTitle from "../components/PageTitle";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Navbar from "../components/Navbar";
@@ -94,9 +95,9 @@ export default function CartPage() {
       <main className="flex-grow w-full max-w-[1200px] mx-auto px-5 sm:px-6 py-8">
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 pt-2 border-b border-[#dbc1b9]/30 mb-8">
           <div>
-            <h1 className="font-display-lg text-3xl sm:text-5xl text-[#231a11] tracking-tight font-bold">
-              Shopping Bag
-            </h1>
+            <PageTitle eyebrow="REWORE · Giỏ hàng" accent="Giỏ hàng" size="md">
+              của bạn
+            </PageTitle>
             <p className="font-body-md text-sm sm:text-base text-[#55433d] mt-1">
               Món đồ bạn đã chọn, mỗi món chỉ có một chiếc ({items.length} item{items.length !== 1 ? "s" : ""})
             </p>

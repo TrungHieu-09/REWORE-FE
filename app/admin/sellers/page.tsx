@@ -95,8 +95,8 @@ export default function AdminSellersPage() {
           <div>
             <h1 className="text-2xl font-semibold text-[#231a11]">Người bán</h1>
             <p className="mt-1 text-sm text-[#55433d]">
-              Admin tạo tài khoản mới hoặc cấp role seller cho tài khoản có sẵn (ở mục Người dùng). Gói Premium do
-              seller tự quét mã VietQR thanh toán và hệ thống tự động kích hoạt.
+              Admin tạo tài khoản mới hoặc cấp role seller (giao diện quản lý shop) cho tài khoản có sẵn ở mục Người dùng.
+              Người dùng thường tự bán ở trang cá nhân và chờ admin duyệt từng món ở mục Sản phẩm.
             </p>
           </div>
           <button
@@ -279,7 +279,7 @@ export default function AdminSellersPage() {
                     <td className="px-4 py-3">{formatVnd(reqItem.amount ?? 0)}</td>
                     <td className="px-4 py-3 font-mono text-xs">{reqItem.paymentReference ?? "-"}</td>
                     <td className="px-4 py-3 text-xs text-[#3d4a22]">
-                      {reqItem.note || "Đã tự động kích hoạt"} · {formatDateOnly(reqItem.reviewedAt || reqItem.createdAt)}
+                      {reqItem.note || "Đã kích hoạt"} · {formatDateOnly(reqItem.reviewedAt || reqItem.createdAt)}
                     </td>
                   </tr>
                 ))}

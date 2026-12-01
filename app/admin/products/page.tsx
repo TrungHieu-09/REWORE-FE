@@ -8,15 +8,17 @@ import { DetailDrawer } from "../../components/admin/DetailDrawer";
 import { PillButton } from "../../components/admin/PillButton";
 import { availabilityStatusTone, productStatusTone, StatusBadge } from "../../components/admin/StatusBadge";
 import { useAdminBadges } from "../../components/admin/useAdminBadges";
-import { ApiError, adminApi, sellerDisplayName, type Product } from "../../lib/api";
+import { ApiError, adminApi, apiAssetUrl, sellerDisplayName, type Product } from "../../lib/api";
 import { formatShortDate, formatVnd, initials, normalizedStatusLabel } from "../_utils";
 
-type ProductTab = "ALL" | "ACTIVE" | "HIDDEN" | "REMOVED";
-type ModerationAction = "hide" | "remove";
+type ProductTab = "PENDING_REVIEW" | "ALL" | "ACTIVE" | "REJECTED" | "HIDDEN" | "REMOVED";
+type ModerationAction = "hide" | "remove" | "reject";
 
 const TABS: { key: ProductTab; label: string }[] = [
+  { key: "PENDING_REVIEW", label: "Chờ duyệt" },
   { key: "ALL", label: "Tất cả" },
   { key: "ACTIVE", label: "Đang bán" },
+  { key: "REJECTED", label: "Bị từ chối" },
   { key: "HIDDEN", label: "Đã ẩn" },
   { key: "REMOVED", label: "Đã gỡ" },
 ];
@@ -24,7 +26,7 @@ const TABS: { key: ProductTab; label: string }[] = [
 const availabilityLabel = (status?: Product["availabilityStatus"]) =>
   normalizedStatusLabel(status ?? "available");
 
-const productImage = (product: Product) => product.images?.[0] ?? "";
+const productImage = (product: Product) => (product.images?.[0] ? apiAssetUrl(product.images[0]) : "");
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -84,6 +86,21 @@ export default function AdminProductsPage() {
     setConflictBlocked(false);
   };
 
+  const approve = async (product: Product) => {
+    setBusyId(product.id);
+    try {
+      await adminApi.approveProduct(product.id);
+      // Món đã duyệt rời khỏi tab "Chờ duyệt".
+      setProducts((items) => (tab === "PENDING_REVIEW" ? items.filter((item) => item.id !== product.id) : items.map((item) => (item.id === product.id ? { ...item, status: "ACTIVE" } : item))));
+      setSelected((current) => (current?.id === product.id ? null : current));
+      setToast("Đã duyệt, món đồ đã lên cửa hàng.");
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : "Không thể duyệt món đồ.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const applyModeration = async () => {
     if (!actionProduct) return;
     if (!reason.trim()) {
@@ -98,12 +115,18 @@ export default function AdminProductsPage() {
       const res =
         actionType === "hide"
           ? await adminApi.hideProduct(actionProduct.id, reason.trim())
+          : actionType === "reject"
+          ? await adminApi.rejectProduct(actionProduct.id, reason.trim())
           : await adminApi.removeProduct(actionProduct.id, reason.trim());
 
-      setProducts((items) => items.map((item) => (item.id === actionProduct.id ? { ...item, ...res.data } : item)));
+      setProducts((items) =>
+        actionType === "reject" && tab === "PENDING_REVIEW"
+          ? items.filter((item) => item.id !== actionProduct.id)
+          : items.map((item) => (item.id === actionProduct.id ? { ...item, ...res.data } : item))
+      );
       setSelected((current) => (current?.id === actionProduct.id ? { ...current, ...res.data } : current));
       setActionProduct(null);
-      setToast(actionType === "hide" ? "Đã ẩn tin sản phẩm." : "Đã gỡ tin sản phẩm.");
+      setToast(actionType === "hide" ? "Đã ẩn tin sản phẩm." : actionType === "reject" ? "Đã từ chối món đồ." : "Đã gỡ tin sản phẩm.");
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setActionError("Sản phẩm đang có đơn xử lý. Không thể thực hiện thao tác này.");
@@ -161,7 +184,7 @@ export default function AdminProductsPage() {
             <article className="sp-card admin-product-card" key={product.id}>
               <div className="sp-card-img-wrap">
                 {productImage(product) ? (
-                  <Image src={productImage(product)} alt={product.title} fill style={{ objectFit: "cover" }} sizes="180px" />
+                  <Image src={productImage(product)} alt={product.title} fill unoptimized style={{ objectFit: "cover" }} sizes="180px" />
                 ) : (
                   <div className="admin-image-placeholder">
                     <span className="material-symbols-outlined">image_not_supported</span>
@@ -195,6 +218,16 @@ export default function AdminProductsPage() {
                     {formatShortDate(product.createdAt)}
                   </span>
                   <div className="admin-product-action-set">
+                    {product.status === "PENDING_REVIEW" && (
+                      <>
+                        <PillButton tone="green" disabled={busyId === product.id} onClick={() => approve(product)}>
+                          Duyệt
+                        </PillButton>
+                        <PillButton tone="red" disabled={busyId === product.id} onClick={() => openModeration(product, "reject")}>
+                          Từ chối
+                        </PillButton>
+                      </>
+                    )}
                     <PillButton
                       tone="orange"
                       disabled={busyId === product.id || product.status === "HIDDEN" || product.status === "REMOVED"}
@@ -225,7 +258,7 @@ export default function AdminProductsPage() {
           <div className="flex flex-col gap-5">
             <div className="admin-id-image admin-product-detail-image">
               {productImage(selected) ? (
-                <Image src={productImage(selected)} alt={selected.title} fill style={{ objectFit: "cover" }} sizes="520px" />
+                <Image src={productImage(selected)} alt={selected.title} fill unoptimized style={{ objectFit: "cover" }} sizes="520px" />
               ) : (
                 <div className="admin-image-placeholder">
                   <span className="material-symbols-outlined">image_not_supported</span>
@@ -272,7 +305,7 @@ export default function AdminProductsPage() {
           <section className="admin-action-modal">
             <div className="admin-drawer-head">
               <div>
-                <p className="sp-rep-sub">{actionType === "hide" ? "Hide product" : "Remove product"}</p>
+                <p className="sp-rep-sub">{actionType === "hide" ? "Ẩn tin" : actionType === "reject" ? "Từ chối món đồ" : "Gỡ tin"}</p>
                 <h2 className="admin-drawer-title">{actionProduct.title}</h2>
               </div>
               <button className="admin-icon-btn" onClick={() => setActionProduct(null)} aria-label="Close modal">
@@ -292,7 +325,7 @@ export default function AdminProductsPage() {
                 className="admin-textarea"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                placeholder="Nhập lý do ẩn/gỡ tin để lưu vào log admin..."
+                placeholder={actionType === "reject" ? "Lý do từ chối để người bán biết cách sửa..." : "Nhập lý do ẩn/gỡ tin để lưu vào log admin..."}
               />
               <div className="mt-4 flex flex-wrap gap-3">
                 <PillButton
@@ -300,7 +333,7 @@ export default function AdminProductsPage() {
                   disabled={conflictBlocked || busyId === actionProduct.id || !reason.trim()}
                   onClick={applyModeration}
                 >
-                  {actionType === "hide" ? "Xác nhận ẩn tin" : "Xác nhận gỡ tin"}
+                  {actionType === "hide" ? "Xác nhận ẩn tin" : actionType === "reject" ? "Xác nhận từ chối" : "Xác nhận gỡ tin"}
                 </PillButton>
                 <PillButton tone="muted" onClick={() => setActionProduct(null)}>
                   Hủy

@@ -8,6 +8,7 @@ import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 const navItems = [
   { icon: "dashboard", label: "Dashboard", href: "/seller/dashboard" },
+  { icon: "badge", label: "Hồ sơ shop", href: "/seller/profile" },
   { icon: "shopping_bag", label: "Orders", href: "/seller/orders", key: "orders" },
   { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
@@ -63,7 +64,7 @@ export default function SellerSidebar() {
             </div>
             <span className="text-[11px] font-semibold text-[#556138] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#556138] inline-block" />
-              {isApproved ? "Verified" : "Chờ duyệt"}
+              {isApproved ? "Đang bán" : "Chờ duyệt"}
               <span
                 className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                   isPremium
