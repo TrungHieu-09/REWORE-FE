@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PageTitle from "../components/PageTitle";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Navbar from "../components/Navbar";
@@ -130,9 +131,9 @@ export default function WishlistPage() {
         {/* Page Header */}
         <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 pt-2 border-b border-[#dbc1b9]/30 mb-8">
           <div>
-            <h1 className="font-display-lg text-3xl sm:text-5xl text-[#231a11] tracking-tight font-bold">
-              Danh sách yêu thích
-            </h1>
+            <PageTitle eyebrow="REWORE · Của bạn" accent="Yêu thích" size="md">
+              của bạn
+            </PageTitle>
             <p className="font-body-md text-sm sm:text-base text-[#55433d] mt-1">
               Những món bạn đã lưu ({items.length} item{items.length !== 1 ? "s" : ""})
             </p>

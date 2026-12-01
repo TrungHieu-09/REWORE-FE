@@ -85,6 +85,16 @@
 }
 
 /* Typography Presets */
+/* Playfair mặc định dùng số kiểu cũ (2 hạ xuống dưới dòng chữ) nên làm tiêu đề trông lệch; dùng số cùng chiều cao. */
+.font-display-lg,
+.font-headline-lg,
+.font-headline-md,
+h1,
+h2,
+h3 {
+  font-variant-numeric: lining-nums;
+}
+
 .font-display-lg {
   font-family: var(--font-playfair), 'Playfair Display', serif;
   font-size: 48px;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import PageTitle from "../components/PageTitle";
 import type { Auction, AuctionCategory } from "./_types";
 import CategoryFilterBar from "./_components/CategoryFilterBar";
 import FeaturedAuctionCard from "./_components/FeaturedAuctionCard";
@@ -104,9 +105,11 @@ export default function LiveAuctionsPage() {
       <main className="flex-grow max-w-[1280px] mx-auto px-5 md:px-12 py-10 flex flex-col lg:flex-row gap-8 w-full">
         <div className="flex-1 min-w-0">
           <header className="mb-10">
-            <h1 className="font-display-lg text-4xl md:text-5xl font-bold text-[#231a11] leading-[1.1] tracking-tight mb-3">
-              Live Auctions
-            </h1>
+            <div className="mb-3">
+              <PageTitle eyebrow="REWORE · Đấu giá" accent="Đấu giá">
+                trực tiếp
+              </PageTitle>
+            </div>
             <p className="text-[#55433d] text-base leading-relaxed max-w-xl">
               Đặt giá đồ 2hand theo thời gian thực. Tiền thắng đấu giá được sàn giữ đến khi bạn nhận hàng.
             </p>

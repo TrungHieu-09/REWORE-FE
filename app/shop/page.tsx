@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import PageTitle from "../components/PageTitle";
 import { categoryLabel } from "@/app/lib/categories";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
@@ -602,11 +603,11 @@ function ShopContent() {
         <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 pt-1 border-b border-[#231a11]/[0.07]">
           <div className="space-y-2">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="font-display-lg text-3xl sm:text-[42px] text-[#231a11] tracking-[-0.025em] leading-[1.08] font-bold">
-                Đồ 2hand mới đăng
-              </h1>
+              <PageTitle eyebrow="REWORE · Chợ đồ 2hand" accent="Đồ 2hand">
+                mới đăng
+              </PageTitle>
               <span className="tabular-nums text-xs font-semibold text-[#88726c]">
-                {filteredItems.length} món tuyển chọn
+                {filteredItems.length} món
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#55433d]">
@@ -614,10 +615,10 @@ function ShopContent() {
                 <span className="material-symbols-outlined text-[15px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
                   verified_user
                 </span>
-                100% Escrow bảo đảm
+                Sàn giữ tiền đến khi bạn nhận hàng
               </span>
               <span className="text-[#dbc1b9]">·</span>
-              <span>Kiểm định mô tả thật</span>
+              <span>Admin duyệt từng món đăng</span>
               <span className="text-[#dbc1b9]">·</span>
               <span>Mỗi món chỉ có một chiếc</span>
             </div>
@@ -899,8 +900,8 @@ function ShopContent() {
 
         {/* MAIN FEED: INSTAGRAM VERTICAL STREAM (DEFAULT) OR 4-COLUMN GRID */}
         {viewMode === "feed" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,580px)_320px] justify-center gap-10 items-start">
-            <div className="space-y-8 min-w-0">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-10 items-start">
+            <div className="mx-auto w-full max-w-[640px] space-y-8 min-w-0">
               {displayedItems.length === 0 ? (
                 <div className="bg-white rounded-[22px] border border-[#231a11]/[0.08] p-12 text-center space-y-3">
                   <span className="material-symbols-outlined text-4xl text-[#88726c]">inventory_2</span>

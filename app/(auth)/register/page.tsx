@@ -2,10 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError } from "@/app/lib/api";
-import { useAuth } from "@/app/context/AuthContext";
+import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
 
 export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
@@ -18,7 +18,12 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const router = useRouter();
-  const { register } = useAuth();
+  const { register, user, isLoggedIn, isLoading } = useAuth();
+
+  // Đã đăng nhập thì không ở lại trang đăng ký; dùng replace để nút Back không quay lại đây.
+  useEffect(() => {
+    if (!isLoading && isLoggedIn && user) router.replace(getRoleHomeRoute(user));
+  }, [isLoading, isLoggedIn, user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

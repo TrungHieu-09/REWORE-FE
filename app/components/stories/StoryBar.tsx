@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiAssetUrl } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import {
   StoryAuthorGroup,
@@ -115,7 +116,7 @@ export default function StoryBar({
               {user?.avatar ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={user.avatar}
+                  src={apiAssetUrl(user.avatar) || undefined}
                   alt={userDisplayName}
                   className="w-full h-full object-cover"
                 />
@@ -186,7 +187,7 @@ export default function StoryBar({
                 {previewImg ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={previewImg}
+                    src={apiAssetUrl(previewImg) || undefined}
                     alt={previewStory.caption || authorLabel}
                     className="w-full h-full object-cover absolute inset-0"
                   />
@@ -232,7 +233,7 @@ export default function StoryBar({
                   {group.author.avatar ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={group.author.avatar}
+                      src={apiAssetUrl(group.author.avatar) || undefined}
                       alt={authorLabel}
                       className="w-full h-full object-cover"
                     />

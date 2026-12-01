@@ -3,18 +3,25 @@
 import Image from "next/image";
 import Link from "next/link";
 import { categoryLabel } from "@/app/lib/categories";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/app/context/AuthContext";
 import { apiAssetUrl, productsApi, type Product } from "@/app/lib/api";
 
 /* ─── Wishlist Button ─── */
-function WishlistBtn({ id }: { id: string }) {
+function WishlistBtn({ id, guest }: { id: string; guest: boolean }) {
+  const router = useRouter();
   const [liked, setLiked] = useState(false);
   return (
     <button
       id={id}
       className="product-wishlist"
       aria-label="Thêm vào yêu thích"
-      onClick={() => setLiked((v) => !v)}
+      onClick={() => {
+        // Chưa đăng nhập thì mời đăng ký tài khoản.
+        if (guest) router.push("/register");
+        else setLiked((v) => !v);
+      }}
       style={{ color: liked ? "var(--primary)" : undefined }}
     >
       <span className="material-symbols-outlined" style={{ fontVariationSettings: liked ? "'FILL' 1" : "'FILL' 0" }}>
@@ -38,16 +45,28 @@ function formatVnd(amount: number) {
   }).format(amount);
 }
 
+const CONDITION_LABELS: Record<Product["condition"], string> = {
+  NEW: "Mới, còn tag",
+  LIKE_NEW: "Như mới",
+  GOOD: "Còn tốt",
+  FAIR: "Đã dùng nhiều",
+  POOR: "Cũ, có lỗi",
+};
+
 function conditionLabel(condition: Product["condition"]) {
-  return condition.replace(/_/g, " ");
+  return CONDITION_LABELS[condition] ?? condition;
 }
 
 function ProductCard({ id, product }: ProductProps) {
+  const { isLoggedIn, isLoading } = useAuth();
+  // Chưa đăng nhập thì bấm vào món đồ sẽ chuyển sang trang đăng ký tài khoản.
+  const guest = !isLoggedIn && !isLoading;
+  const href = guest ? "/register" : `/products/${product.id}`;
   const image = apiAssetUrl(product.images?.[0]);
   return (
     <article className="product-card animate-in visible" id={id}>
       <div className="product-img-wrap">
-        <Link href={`/products/${product.id}`} className="product-image-link" aria-label={`Xem ${product.title}`}>
+        <Link href={href} className="product-image-link" aria-label={`Xem ${product.title}`}>
           {image ? (
             <Image src={image} alt={product.title} fill className="product-img" style={{ objectFit: "cover" }} sizes="(max-width:768px) 100vw, 25vw" />
           ) : (
@@ -58,11 +77,11 @@ function ProductCard({ id, product }: ProductProps) {
           )}
         </Link>
         <div className="product-overlay">
-          <Link className="btn-quick-view" id={`quick-${id}`} href={`/products/${product.id}`}>
+          <Link className="btn-quick-view" id={`quick-${id}`} href={href}>
             Xem nhanh
           </Link>
         </div>
-        <WishlistBtn id={`wish-${id}`} />
+        <WishlistBtn id={`wish-${id}`} guest={guest} />
       </div>
       <div className="product-info">
         <div className="product-tags">
@@ -70,7 +89,7 @@ function ProductCard({ id, product }: ProductProps) {
           <span className="tag tag-mustard">{conditionLabel(product.condition)}</span>
         </div>
         <h3 className="product-name">
-          <Link href={`/products/${product.id}`}>{product.title}</Link>
+          <Link href={href}>{product.title}</Link>
         </h3>
         <p className="product-meta">
           {[product.brand, product.size ? `Size ${product.size}` : null].filter(Boolean).join(" · ")}

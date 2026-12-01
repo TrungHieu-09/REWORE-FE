@@ -52,7 +52,7 @@ export default function VerifyOtpPage() {
     setLoading(true);
     try {
       const verifiedUser = await verifyOtp(cleanEmail, cleanOtp);
-      router.push(getRoleHomeRoute(verifiedUser));
+      router.replace(getRoleHomeRoute(verifiedUser));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to verify OTP.");
     } finally {

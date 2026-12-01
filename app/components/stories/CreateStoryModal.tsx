@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch, formatVnd } from "../../lib/api";
+import { apiAssetUrl, apiFetch, formatVnd } from "../../lib/api";
 import { getEffectiveSellerId, hasSellerConsoleAccess, useAuth } from "../../context/AuthContext";
 import { notifySellerDataChanged } from "../../lib/seller-sync";
 import {
@@ -274,7 +274,7 @@ export default function CreateStoryModal({
                 {user?.avatar ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={user.avatar}
+                    src={apiAssetUrl(user.avatar) || undefined}
                     alt={authorName}
                     className="w-full h-full object-cover"
                   />
@@ -366,7 +366,7 @@ export default function CreateStoryModal({
                           {p.images?.[0] && (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
-                              src={p.images[0]}
+                              src={apiAssetUrl(p.images[0]) || undefined}
                               alt={p.title}
                               className="w-11 h-11 rounded-lg object-cover shrink-0"
                             />
@@ -427,7 +427,7 @@ export default function CreateStoryModal({
                           {a.product?.images?.[0] && (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
-                              src={a.product.images[0]}
+                              src={apiAssetUrl(a.product.images[0]) || undefined}
                               alt={a.product.title}
                               className="w-11 h-11 rounded-lg object-cover shrink-0"
                             />
@@ -576,7 +576,7 @@ export default function CreateStoryModal({
                           className="w-full h-full block"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt={`Slide ${idx + 1}`} className="w-full h-full object-cover" />
+                          <img src={apiAssetUrl(url) || undefined} alt={`Slide ${idx + 1}`} className="w-full h-full object-cover" />
                         </button>
                         <button
                           type="button"
@@ -618,7 +618,7 @@ export default function CreateStoryModal({
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                          src={url}
+                          src={apiAssetUrl(url) || undefined}
                           alt={`Preset ${idx + 1}`}
                           className="w-full h-full object-cover"
                         />
@@ -693,7 +693,7 @@ export default function CreateStoryModal({
                 {previewMedia && (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={previewMedia}
+                    src={apiAssetUrl(previewMedia) || undefined}
                     alt="Story preview"
                     className="w-full h-full object-cover absolute inset-0"
                   />
@@ -708,7 +708,7 @@ export default function CreateStoryModal({
                 {user?.avatar ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
-                    src={user.avatar}
+                    src={apiAssetUrl(user.avatar) || undefined}
                     alt={authorName}
                     className="w-full h-full object-cover"
                   />
