@@ -6,8 +6,9 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates";
 import { PillButton } from "../../components/admin/PillButton";
 import { productStatusTone, StatusBadge } from "../../components/admin/StatusBadge";
-import { useAuth } from "../../context/AuthContext";
+import { getEffectiveSellerId, useAuth } from "../../context/AuthContext";
 import { ApiError, apiAssetUrl, productsApi, type Product, type ProductStatus } from "../../lib/api";
+import { notifySellerDataChanged } from "../../lib/seller-sync";
 import { formatShortDate, formatVnd, normalizedStatusLabel } from "../../admin/_utils";
 
 type ListingTab = "ALL" | ProductStatus;
@@ -53,14 +54,17 @@ export default function SellerListingsPage() {
   const [message, setMessage] = useState("");
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
-  const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
+  const isSeller =
+    (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
+    Boolean(user?.sellerStaffAccess?.permissions.includes("MANAGE_PRODUCTS"));
+  const effectiveSellerId = getEffectiveSellerId(user);
 
   useEffect(() => {
     if (user?.role === "ADMIN") router.replace("/admin");
   }, [router, user?.role]);
 
   useEffect(() => {
-    if (isLoading || !user?.id || !isSeller) return;
+    if (isLoading || !effectiveSellerId || !isSeller) return;
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -68,7 +72,7 @@ export default function SellerListingsPage() {
       setMessage("");
 
       productsApi
-        .list({ sellerId: user.id, limit: 50, sortBy: "newest" })
+        .list({ sellerId: effectiveSellerId, limit: 100, sortBy: "newest" })
         .then((res) => {
           if (!cancelled) setProducts(res.data);
         })
@@ -87,12 +91,16 @@ export default function SellerListingsPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isLoading, isSeller, user?.id]);
+  }, [effectiveSellerId, isLoading, isSeller]);
 
   const filteredProducts = useMemo(() => {
     const term = search.trim().toLowerCase();
     return products.filter((product) => {
-      const matchTab = tab === "ALL" || product.status === tab;
+      const matchTab =
+        tab === "ALL" ||
+        (tab === "HIDDEN"
+          ? product.status === "HIDDEN" || product.status === "INACTIVE"
+          : product.status === tab);
       const matchSearch = !term || `${product.title} ${product.category} ${product.brand ?? ""}`.toLowerCase().includes(term);
       return matchTab && matchSearch;
     });
@@ -117,6 +125,7 @@ export default function SellerListingsPage() {
       await productsApi.delete(deleteTarget.id);
       setProducts((items) => items.filter((item) => item.id !== deleteTarget.id));
       setDeleteTarget(null);
+      notifySellerDataChanged();
       setToast("Đã xoá sản phẩm.");
       window.setTimeout(() => setToast(""), 2400);
     } catch (err) {
@@ -135,8 +144,8 @@ export default function SellerListingsPage() {
             <section className="seller-create-locked">
               <span className="material-symbols-outlined">lock</span>
               <h1>Seller tools are locked</h1>
-              <p>Bạn chưa có shop. Đăng sản phẩm đầu tiên để mở shop và dùng các công cụ này.</p>
-              <Link href="/seller/products/new">Đăng sản phẩm đầu tiên</Link>
+              <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop.</p>
+              <Link href="/profile">Về trang cá nhân</Link>
             </section>
           ) : (
             <div className="seller-listings-page">
@@ -243,6 +252,16 @@ export default function SellerListingsPage() {
                             <span className="material-symbols-outlined text-[16px]">edit</span>
                             Sửa sản phẩm
                           </Link>
+                          {product.status === "ACTIVE" && (
+                            <Link
+                              href={`/shop?promoteProductId=${encodeURIComponent(product.id)}`}
+                              className="admin-pill"
+                              title="Quảng bá sản phẩm / Drop này lên Story"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
+                              Lên Story
+                            </Link>
+                          )}
                           <PillButton tone="red" disabled={busyId === product.id} onClick={() => setDeleteTarget(product)}>
                             <span className="material-symbols-outlined text-[16px]">delete</span>
                             Xóa sản phẩm

@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { PillButton } from "../../../components/admin/PillButton";
 import { StatusBadge } from "../../../components/admin/StatusBadge";
+import InstagramMediaUploader, {
+  MAX_PRODUCT_MEDIA_COUNT,
+  validateProductImageFile,
+  type MediaSlide,
+} from "../../../components/seller/InstagramMediaUploader";
 import { useAuth } from "../../../context/AuthContext";
 import { ApiError, authApi, productsApi, sellerApi, type ProductCondition, type ReputationInfo } from "../../../lib/api";
+import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
 type ProductForm = {
   title: string;
@@ -14,6 +20,7 @@ type ProductForm = {
   price: string;
   category: string;
   condition: ProductCondition | "";
+  availabilityStatus: "available" | "upcoming_drop";
   brand: string;
   size: string;
   color: string;
@@ -21,11 +28,6 @@ type ProductForm = {
 };
 
 type FieldErrors = Partial<Record<keyof ProductForm | "productImages", string>>;
-type ProductImage = {
-  id: string;
-  file: File;
-  previewUrl: string;
-};
 
 const CONDITIONS: { value: ProductCondition; label: string }[] = [
   { value: "NEW", label: "Mới" },
@@ -36,18 +38,15 @@ const CONDITIONS: { value: ProductCondition; label: string }[] = [
 ];
 
 const CATEGORIES = [
-  "Áo",
-  "Quần",
-  "Váy",
-  "Áo khoác",
-  "Giày",
-  "Túi",
-  "Phụ kiện",
+  "Jackets",
+  "Shirts",
+  "Dresses",
+  "Denim",
+  "Hoodies",
+  "Bags",
+  "Accessories",
   "Vintage",
 ];
-
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const emptyForm: ProductForm = {
   title: "",
@@ -55,6 +54,7 @@ const emptyForm: ProductForm = {
   price: "",
   category: "",
   condition: "",
+  availabilityStatus: "available",
   brand: "",
   size: "",
   color: "",
@@ -73,32 +73,12 @@ const parseTags = (value: string) =>
     .map((tag) => tag.trim())
     .filter(Boolean);
 
-function ProductImagePreview({
-  image,
-  onRemove,
-}: {
-  image: ProductImage;
-  onRemove: () => void;
-}) {
-  return (
-    <div className="seller-product-image-card">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={image.previewUrl} alt={image.file.name} />
-      <button type="button" className="seller-product-image-remove" onClick={onRemove} aria-label="Xóa ảnh">
-        <span className="material-symbols-outlined">close</span>
-      </button>
-      <span>{image.file.name}</span>
-    </div>
-  );
-}
-
 export default function NewSellerProductPage() {
   const router = useRouter();
   const { user, isLoading, refreshMe } = useAuth();
   const [reputation, setReputation] = useState<ReputationInfo | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
-  const [images, setImages] = useState<ProductImage[]>([]);
-  const imagesRef = useRef<ProductImage[]>([]);
+  const [slides, setSlides] = useState<MediaSlide[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [toast, setToast] = useState("");
@@ -106,6 +86,10 @@ export default function NewSellerProductPage() {
 
 
   const [feeRate, setFeeRate] = useState(5);
+  const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
+  const canManageProducts =
+    (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
+    Boolean(user?.sellerStaffAccess?.permissions.includes("MANAGE_PRODUCTS"));
 
   useEffect(() => {
     authApi
@@ -115,55 +99,20 @@ export default function NewSellerProductPage() {
   }, []);
 
   useEffect(() => {
+    if (!canManageProducts) return;
     sellerApi
       .stats()
       .then((res) => setFeeRate(res.data.platformFees.rate))
       .catch(() => undefined);
-  }, []);
+  }, [canManageProducts]);
 
   useEffect(() => {
     if (user?.role === "ADMIN") router.replace("/admin");
   }, [router, user?.role]);
 
-  useEffect(() => {
-    imagesRef.current = images;
-  }, [images]);
-
-  useEffect(() => {
-    return () => {
-      imagesRef.current.forEach((image) => URL.revokeObjectURL(image.previewUrl));
-    };
-  }, []);
-
   const updateForm = (field: keyof ProductForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
-  };
-
-  const validateImage = (file: File) => {
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) return "Ảnh phải là JPG, PNG hoặc WEBP.";
-    if (file.size > MAX_IMAGE_SIZE_BYTES) return "Mỗi ảnh tối đa 5MB.";
-    return "";
-  };
-
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(event.target.files ?? []);
-    const firstError = selectedFiles.map(validateImage).find(Boolean);
-
-    if (firstError) {
-      setErrors((current) => ({ ...current, productImages: firstError }));
-      event.target.value = "";
-      return;
-    }
-
-    const nextImages = selectedFiles.map((file) => ({
-      id: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-    }));
-    setImages((current) => [...current, ...nextImages]);
-    setErrors((current) => ({ ...current, productImages: undefined }));
-    event.target.value = "";
   };
 
   const validate = () => {
@@ -173,9 +122,13 @@ export default function NewSellerProductPage() {
     if (parsePrice(form.price) <= 0) nextErrors.price = "Giá phải là số dương.";
     if (!form.category.trim()) nextErrors.category = "Chọn hoặc nhập danh mục.";
     if (!form.condition) nextErrors.condition = "Chọn tình trạng sản phẩm.";
-    if (images.length === 0) nextErrors.productImages = "Nên tải ít nhất 1 ảnh sản phẩm.";
+    if (slides.length === 0) nextErrors.productImages = "Nên tải ít nhất 1 ảnh sản phẩm.";
+    if (slides.length > MAX_PRODUCT_MEDIA_COUNT) nextErrors.productImages = `Tối đa ${MAX_PRODUCT_MEDIA_COUNT} ảnh.`;
 
-    const imageError = images.map((image) => validateImage(image.file)).find(Boolean);
+    const imageError = slides
+      .filter((slide): slide is Extract<MediaSlide, { kind: "file" }> => slide.kind === "file")
+      .map((slide) => validateProductImageFile(slide.file))
+      .find(Boolean);
     if (imageError) nextErrors.productImages = imageError;
 
     setErrors(nextErrors);
@@ -208,14 +161,16 @@ export default function NewSellerProductPage() {
         category: form.category.trim(),
         condition: form.condition as ProductCondition,
         quantity: 1,
-        images: images.map((image) => image.file),
+        images: slides.map((slide) => (slide.kind === "existing" ? slide.url : slide.file)),
         brand: form.brand.trim() || undefined,
         size: form.size.trim() || undefined,
         color: form.color.trim() || undefined,
+        availabilityStatus: form.availabilityStatus,
         tags: parseTags(form.tags),
       });
 
       setToast("Đã đăng sản phẩm thành công.");
+      notifySellerDataChanged();
       await refreshMe();
       window.setTimeout(() => router.push("/seller/inventory"), 700);
     } catch (err) {
@@ -234,7 +189,14 @@ export default function NewSellerProductPage() {
     <div className="seller-create-root">
         {toast && <div className="admin-toast">{toast}</div>}
         <main className="seller-create-layout">
-          {(
+          {!isLoading && !canManageProducts ? (
+            <section className="seller-create-locked">
+              <span className="material-symbols-outlined">lock</span>
+              <h1>Seller tools are locked</h1>
+              <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop trước khi đăng sản phẩm.</p>
+              <Link href="/profile">Về trang cá nhân</Link>
+            </section>
+          ) : (
             <form className="seller-create-form" onSubmit={handleSubmit}>
               <header className="seller-create-head">
                 <div>
@@ -243,9 +205,12 @@ export default function NewSellerProductPage() {
                     Seller Listing
                   </div>
                   <h1>Đăng sản phẩm</h1>
-                  <p>Đăng bán ngay một món đồ second-hand, ảnh sản phẩm sẽ được gửi bằng multipart/form-data.</p>
+                  <p>Đăng bán ngay một món đồ second-hand hoặc lên lịch Upcoming Drop, ảnh sản phẩm sẽ được gửi bằng multipart/form-data.</p>
                 </div>
-                <StatusBadge label="ĐĂNG BÁN NGAY" tone="green" />
+                <StatusBadge
+                  label={form.availabilityStatus === "upcoming_drop" ? "UPCOMING DROP" : "ĐĂNG BÁN NGAY"}
+                  tone={form.availabilityStatus === "upcoming_drop" ? "orange" : "green"}
+                />
               </header>
 
               {reputation && (
@@ -355,6 +320,22 @@ export default function NewSellerProductPage() {
                     <input value={form.color} onChange={(event) => updateForm("color", event.target.value)} placeholder="Kem, nâu, đen..." />
                   </label>
 
+                  <label className="seller-field">
+                    <span>Loại mở bán</span>
+                    <select
+                      value={form.availabilityStatus}
+                      onChange={(event) =>
+                        updateForm(
+                          "availabilityStatus",
+                          event.target.value === "upcoming_drop" ? "upcoming_drop" : "available"
+                        )
+                      }
+                    >
+                      <option value="available">Đăng bán ngay (Live Catalog)</option>
+                      <option value="upcoming_drop">Sắp mở bán (Upcoming Drop)</option>
+                    </select>
+                  </label>
+
                   <label className="seller-field seller-field-wide">
                     <span>Tags</span>
                     <input
@@ -370,33 +351,17 @@ export default function NewSellerProductPage() {
                 <div className="seller-create-section-head">
                   <span className="material-symbols-outlined">photo_library</span>
                   <div>
-                    <h2>Ảnh sản phẩm</h2>
-                    <p>JPG, PNG hoặc WEBP. Tối đa 5MB mỗi ảnh.</p>
+                    <h2>Album ảnh sản phẩm (Carousel như Instagram)</h2>
+                    <p>Chọn tối đa 10 ảnh (JPG/PNG/WEBP, mỗi ảnh ≤ 5MB), kéo sắp xếp thứ tự và đặt ảnh bìa.</p>
                   </div>
                 </div>
 
-                <label className="seller-upload-box">
-                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleImageChange} />
-                  <span className="material-symbols-outlined">add_photo_alternate</span>
-                  <strong>Chọn ảnh sản phẩm</strong>
-                  <small>Cho phép chọn nhiều ảnh và xoá ảnh trước khi đăng.</small>
-                </label>
-                {errors.productImages && <p className="seller-form-error">{errors.productImages}</p>}
-
-                {images.length > 0 && (
-                  <div className="seller-product-image-grid">
-                    {images.map((image) => (
-                      <ProductImagePreview
-                        key={image.id}
-                        image={image}
-                        onRemove={() => {
-                          URL.revokeObjectURL(image.previewUrl);
-                          setImages((current) => current.filter((item) => item.id !== image.id));
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
+                <InstagramMediaUploader
+                  slides={slides}
+                  onChange={setSlides}
+                  error={errors.productImages}
+                  onError={(message) => setErrors((current) => ({ ...current, productImages: message }))}
+                />
               </section>
 
               {submitError && (
@@ -410,7 +375,11 @@ export default function NewSellerProductPage() {
                 <Link href="/seller/dashboard">Huỷ</Link>
                 <PillButton type="submit" tone="accent" className="seller-submit-button" disabled={submitting || isLoading}>
                   {submitting && <span className="seller-create-spinner" />}
-                  {submitting ? "Đang đăng..." : "Đăng bán ngay"}
+                  {submitting
+                    ? "Đang đăng..."
+                    : form.availabilityStatus === "upcoming_drop"
+                      ? "Đăng lịch Drop"
+                      : "Đăng bán ngay"}
                 </PillButton>
               </footer>
             </form>

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useMemo } from "react";
-import { useAuth } from "./AuthContext";
+import { hasSellerConsoleAccess, useAuth } from "./AuthContext";
 import type { SellerStatus } from "@/app/lib/api";
 
 export type VerificationStatus = "none" | "pending" | "approved" | "rejected" | "suspended";
@@ -57,7 +57,7 @@ export function SellerProvider({ children }: { children: React.ReactNode }) {
 
   const sellerState = useMemo<SellerState>(() => {
     const verificationStatus = statusToVerification(user?.sellerStatus);
-    const isSeller = user?.role === "SELLER" && verificationStatus === "approved";
+    const isSeller = hasSellerConsoleAccess(user) && user?.role !== "ADMIN";
 
     return {
       isSeller,
@@ -66,7 +66,7 @@ export function SellerProvider({ children }: { children: React.ReactNode }) {
       kycData: null,
       rejectionReason: user?.sellerSuspendedReason ?? undefined,
     };
-  }, [user?.reputation, user?.role, user?.sellerStatus, user?.sellerSuspendedReason]);
+  }, [user]);
 
   return (
     <SellerContext.Provider

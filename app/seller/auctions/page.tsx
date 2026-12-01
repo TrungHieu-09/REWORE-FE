@@ -6,6 +6,7 @@ import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates"
 import { StatusBadge } from "../../components/admin/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError, auctionsApi, type Auction } from "../../lib/api";
+import { notifySellerDataChanged } from "../../lib/seller-sync";
 import { formatShortDate, formatVnd, normalizedStatusLabel } from "../../admin/_utils";
 
 const auctionTone = (status: Auction["status"]) => {
@@ -41,6 +42,7 @@ export default function SellerAuctionsPage() {
     try {
       const res = await auctionsApi.cancel(auction.id);
       replaceAuction(res.data);
+      notifySellerDataChanged();
       setMessage(res.message);
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể hủy phiên đấu giá.");
@@ -56,6 +58,7 @@ export default function SellerAuctionsPage() {
     try {
       const res = await auctionsApi.close(auction.id);
       replaceAuction(res.data);
+      notifySellerDataChanged();
       setMessage(res.message);
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể chốt phiên đấu giá.");
@@ -66,6 +69,7 @@ export default function SellerAuctionsPage() {
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
+  const isPremiumPlan = user?.sellerSubscriptionPlan === "PREMIUM";
   const liveCount = useMemo(() => auctions.filter((auction) => auction.status === "LIVE").length, [auctions]);
 
   useEffect(() => {
@@ -104,8 +108,8 @@ export default function SellerAuctionsPage() {
           <section className="seller-create-locked">
             <span className="material-symbols-outlined">lock</span>
             <h1>Seller tools are locked</h1>
-            <p>Bạn chưa có shop. Đăng sản phẩm đầu tiên để mở shop và dùng các công cụ này.</p>
-            <Link href="/seller/products/new">Đăng sản phẩm đầu tiên</Link>
+            <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop.</p>
+            <Link href="/profile">Về trang cá nhân</Link>
           </section>
         ) : (
           <div className="seller-listings-page">
@@ -124,6 +128,15 @@ export default function SellerAuctionsPage() {
                 Tạo đấu giá
               </Link>
             </header>
+
+            {!isPremiumPlan && (
+              <div className="mb-5 rounded-2xl border border-[#f3cca0] bg-[#fff2de] px-5 py-4 text-sm text-[#7b4a10] flex flex-wrap items-center justify-between gap-3">
+                <span>Tạo phiên đấu giá mới yêu cầu gói <strong>PREMIUM</strong> (gói hiện tại: <strong>FREE</strong>).</span>
+                <Link href="/seller/settings" className="font-semibold text-[#974226] hover:underline">
+                  Nâng cấp trong Cài đặt &amp; Gói →
+                </Link>
+              </div>
+            )}
 
             <section className="seller-listing-stats">
               <article>
@@ -170,6 +183,13 @@ export default function SellerAuctionsPage() {
                       </div>
                       {(auction.status === "LIVE" || auction.status === "UPCOMING") && (
                         <div className="flex flex-wrap gap-2 pt-3">
+                          <Link
+                            href={`/shop?promoteAuctionId=${encodeURIComponent(auction.id)}`}
+                            className="px-4 py-2 rounded-full bg-[#fff1e8] border border-[#ffb59e] text-[#974226] text-xs font-semibold hover:bg-[#feeadc] inline-flex items-center gap-1"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+                            Lên Story
+                          </Link>
                           {auction.status === "LIVE" && new Date(auction.endTime).getTime() <= nowMs && (
                             <button
                               type="button"

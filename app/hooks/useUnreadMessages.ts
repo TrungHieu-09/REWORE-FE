@@ -1,31 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { conversationsApi } from "../lib/api";
+import { useSellerSync } from "../lib/seller-sync";
 
-// Số tin nhắn chưa đọc, cập nhật mỗi 30 giây khi đã đăng nhập.
+// Số tin nhắn chưa đọc, cập nhật mỗi 30 giây và ngay khi dữ liệu hội thoại thay đổi.
 export function useUnreadMessages(enabled: boolean) {
   const [unread, setUnread] = useState(0);
 
+  const load = useCallback(() => {
+    if (!enabled) return;
+    conversationsApi
+      .unreadCount()
+      .then((res) => setUnread(res.data.unread))
+      .catch(() => undefined);
+  }, [enabled]);
+
   useEffect(() => {
     if (!enabled) return;
-
-    let cancelled = false;
-    const load = () =>
-      conversationsApi
-        .unreadCount()
-        .then((res) => {
-          if (!cancelled) setUnread(res.data.unread);
-        })
-        .catch(() => undefined);
-
-    load();
+    const initialTimer = window.setTimeout(load, 0);
     const timer = window.setInterval(load, 30_000);
     return () => {
-      cancelled = true;
+      window.clearTimeout(initialTimer);
       window.clearInterval(timer);
     };
-  }, [enabled]);
+  }, [enabled, load]);
+
+  useSellerSync(load, enabled);
 
   return enabled ? unread : 0;
 }

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import type { Auction, AuctionCategory } from "./_types";
@@ -54,7 +54,11 @@ export default function LiveAuctionsPage() {
       .list({ limit: 50 })
       .then((res) => {
         if (!cancelled) {
-          setAuctions((res.data ?? []).map(mapApiAuction));
+          setAuctions(
+            (res.data ?? [])
+              .filter((auction) => auction.status === "LIVE" || auction.status === "UPCOMING")
+              .map(mapApiAuction)
+          );
         }
       })
       .catch((err) => {

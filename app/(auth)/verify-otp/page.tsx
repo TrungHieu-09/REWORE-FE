@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, getPendingOtpEmail, setPendingOtpEmail } from "@/app/lib/api";
-import { useAuth } from "@/app/context/AuthContext";
+import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
 
 function initialEmail() {
   if (typeof window === "undefined") return "";
@@ -52,7 +52,7 @@ export default function VerifyOtpPage() {
     setLoading(true);
     try {
       const verifiedUser = await verifyOtp(cleanEmail, cleanOtp);
-      router.push(verifiedUser.role === "ADMIN" ? "/admin" : "/shop");
+      router.push(getRoleHomeRoute(verifiedUser));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to verify OTP.");
     } finally {

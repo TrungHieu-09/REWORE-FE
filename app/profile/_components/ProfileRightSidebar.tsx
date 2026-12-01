@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useAuth } from "@/app/context/AuthContext";
+import { hasSellerConsoleAccess, useAuth } from "@/app/context/AuthContext";
 import { authApi, type ReputationInfo } from "@/app/lib/api";
 
 function maskEmail(email?: string) {
@@ -76,8 +76,8 @@ function ReputationPanel() {
 export default function ProfileRightSidebar() {
   const [scoreVisible, setScoreVisible] = useState(false);
   const { user } = useAuth();
-  const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
-  const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
+  const isAdmin = user?.role === "ADMIN";
+  const isSeller = !isAdmin && hasSellerConsoleAccess(user);
 
   const buyerScore = Math.max(0, Math.min(100, user?.reputation ?? 0));
 
@@ -124,7 +124,27 @@ export default function ProfileRightSidebar() {
 
       <ReputationPanel />
 
-      {isSeller ? (
+      {isAdmin ? (
+        <div className="relative rounded-[20px] p-6 border border-[#231a11]/15 bg-[#f8e5d6]/60 overflow-hidden">
+          <div className="relative z-10">
+            <div className="w-10 h-10 rounded-full bg-[#231a11] text-white flex items-center justify-center mb-4 shadow-sm">
+              <span className="material-symbols-outlined text-[20px]">admin_panel_settings</span>
+            </div>
+            <h3 className="font-[family-name:var(--font-playfair)] text-[20px] font-semibold text-[#231a11] mb-2 leading-snug">
+              Admin Console
+            </h3>
+            <p className="text-[13px] text-[#55443d] mb-5 leading-relaxed">
+              Quản trị người dùng, duyệt/quản lý Shop, xác nhận đơn hàng &amp; giải ngân sàn.
+            </p>
+            <Link
+              href="/admin"
+              className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#231a11] text-white py-3 px-4 rounded-full hover:bg-[#3a2d20] transition-colors shadow-sm"
+            >
+              Mở Admin Dashboard
+            </Link>
+          </div>
+        </div>
+      ) : isSeller ? (
         <div className="relative rounded-[20px] p-6 border border-[#becc9b]/50 bg-[#dae9b5]/20 overflow-hidden group">
           <div className="absolute top-0 right-0 -mt-3 -mr-3 opacity-[0.10] group-hover:scale-110 transition-transform duration-700 text-[#556138]">
             <span className="material-symbols-outlined text-[96px]">verified</span>
@@ -134,41 +154,63 @@ export default function ProfileRightSidebar() {
               <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
             </div>
             <h3 className="font-[family-name:var(--font-playfair)] text-[20px] font-semibold text-[#3a0b00] mb-2 leading-snug">
-              Tài khoản Seller của REWORE
+              Shop Owner Console
             </h3>
             <p className="text-[13px] text-[#55443d] mb-5 leading-relaxed">
-              Tài khoản người bán do admin cấp.
+              Quản lý kho sản phẩm, đơn hàng, tin nhắn khách và báo cáo doanh thu của shop.
             </p>
-            <Link
-              href="/seller/dashboard"
-              className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#556138] text-white py-3 px-4 rounded-full hover:bg-[#6d7a4f] transition-colors shadow-sm"
-            >
-              Vào quản lý shop
-            </Link>
+            <div className="flex flex-col gap-2">
+              <Link
+                href="/seller/dashboard"
+                className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#556138] text-white py-3 px-4 rounded-full hover:bg-[#6d7a4f] transition-colors shadow-sm"
+              >
+                Vào Seller Dashboard
+              </Link>
+              <Link
+                href="/seller/products/new"
+                className="block w-full text-center font-semibold text-[13px] tracking-wide border border-[#556138]/35 text-[#3d4a22] py-2.5 px-4 rounded-full hover:bg-white/70 transition-colors"
+              >
+                Đăng bài mới
+              </Link>
+            </div>
           </div>
         </div>
       ) : (
-        <div className="relative rounded-[20px] p-6 border border-[#ffb59e]/40 bg-[#ffdbd0]/20 overflow-hidden">
+        <div className="relative rounded-[20px] p-6 border border-[#dbc1b9]/45 bg-[#fff1e8]/70 overflow-hidden">
           <div className="relative z-10">
             <div className="w-10 h-10 rounded-full bg-[#974226] text-white flex items-center justify-center mb-4 shadow-sm">
               <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                storefront
+                shopping_bag
               </span>
             </div>
-            <h3 className="font-[family-name:var(--font-playfair)] text-[22px] font-semibold text-[#3a0b00] mb-2 leading-snug">
-              {user?.sellerStatus === "APPROVED" ? "Đồ của bạn" : "Có đồ muốn bán?"}
+            <h3 className="font-[family-name:var(--font-playfair)] text-[20px] font-semibold text-[#3a0b00] mb-2 leading-snug">
+              Trung tâm Người mua
             </h3>
-            <p className="text-[13px] text-[#7b2e14] mb-5 leading-relaxed">
-              {user?.sellerStatus === "APPROVED"
-                ? "Quản lý đồ đang bán, đơn cần giao và tiền nhận được."
-                : "Ai cũng có thể bán. Đăng món đầu tiên để mở shop; sàn trừ phí khi đơn hoàn tất."}
+            <p className="text-[13px] text-[#55443d] mb-4 leading-relaxed">
+              Mua sắm an toàn qua Escrow, đặt giá đấu giá, giữ món 15 phút và nhắn tin trực tiếp với shop. Muốn mở shop bán hàng, vui lòng liên hệ Admin để được cấp quyền Seller.
             </p>
-            <Link
-              href="/profile#selling"
-              className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#974226] text-white py-3 px-4 rounded-full hover:bg-[#b65a3c] transition-colors shadow-sm"
-            >
-              {user?.sellerStatus === "APPROVED" ? "Vào trang bán hàng" : "Đăng món đầu tiên"}
-            </Link>
+            <div className="flex flex-col gap-2">
+              <Link
+                href="/shop"
+                className="block w-full text-center font-semibold text-[13px] tracking-wide bg-[#974226] text-white py-2.5 px-4 rounded-full hover:bg-[#b65a3c] transition-colors shadow-sm"
+              >
+                Khám phá Bảng tin
+              </Link>
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href="/cart"
+                  className="text-center font-semibold text-xs border border-[#dbc1b9] bg-white text-[#231a11] py-2 px-3 rounded-full hover:bg-[#fff8f5] transition-colors"
+                >
+                  Giỏ hàng
+                </Link>
+                <Link
+                  href="/messages"
+                  className="text-center font-semibold text-xs border border-[#dbc1b9] bg-white text-[#231a11] py-2 px-3 rounded-full hover:bg-[#fff8f5] transition-colors"
+                >
+                  Tin nhắn
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       )}

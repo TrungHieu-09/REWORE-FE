@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useAuth } from "@/app/context/AuthContext";
-import { bidsApi, ordersApi, type Bid, type Order } from "@/app/lib/api";
+import { hasSellerConsoleAccess, useAuth } from "@/app/context/AuthContext";
+import { bidsApi, holdsApi, ordersApi, wishlistApi, type Bid, type Order } from "@/app/lib/api";
 
 function formatDate(iso: string) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(iso));
@@ -14,18 +14,27 @@ const statusColor = "bg-[#f2dfd1]/80 text-[#55443d] border border-[#dbc1b9]/60";
 
 export default function TabOverview() {
   const { user } = useAuth();
+  const isSeller = user?.role !== "ADMIN" && hasSellerConsoleAccess(user);
   const [bids, setBids] = useState<Bid[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [wishlistTotal, setWishlistTotal] = useState(0);
+  const [holdTotal, setHoldTotal] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     Promise.allSettled([
       bidsApi.myBids({ limit: 5 }),
       ordersApi.list({ role: "buyer", limit: 5 }),
-    ]).then(([bidResult, orderResult]) => {
+      wishlistApi.list({ limit: 1 }),
+      holdsApi.mine(),
+    ]).then(([bidResult, orderResult, wishResult, holdResult]) => {
       if (cancelled) return;
       if (bidResult.status === "fulfilled") setBids(bidResult.value.data);
       if (orderResult.status === "fulfilled") setOrders(orderResult.value.data);
+      if (wishResult.status === "fulfilled") {
+        setWishlistTotal(wishResult.value.meta?.total ?? wishResult.value.data.length);
+      }
+      if (holdResult.status === "fulfilled") setHoldTotal(holdResult.value.data.length);
     });
 
     return () => {
@@ -55,11 +64,17 @@ export default function TabOverview() {
     return [...bidItems, ...orderItems].slice(0, 5);
   }, [bids, orders]);
 
-  const stats = [
-    { label: "Items Purchased", value: String(orders.length) },
-    { label: "Active Bids", value: String(bids.filter((bid) => bid.auction?.status === "LIVE").length) },
-    { label: "Items Sold", value: String(user?.totalSales ?? 0) },
-  ];
+  const stats = isSeller
+    ? [
+        { label: "Đơn đã mua", value: String(orders.length) },
+        { label: "Đang đấu giá", value: String(bids.filter((bid) => bid.auction?.status === "LIVE").length) },
+        { label: "Shop đã bán", value: String(user?.totalSales ?? 0) },
+      ]
+    : [
+        { label: "Đơn đã mua", value: String(orders.length) },
+        { label: "Đang đấu giá", value: String(bids.filter((bid) => bid.auction?.status === "LIVE").length) },
+        { label: "Đang giữ / Đã lưu", value: `${holdTotal} / ${wishlistTotal}` },
+      ];
 
   return (
     <div className="flex flex-col gap-8 opacity-0 animate-fade-in-up">

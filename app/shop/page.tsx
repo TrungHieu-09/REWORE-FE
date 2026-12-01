@@ -1,46 +1,59 @@
 "use client";
 
 import Link from "next/link";
-import { categoryLabel } from "@/app/lib/categories";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import LoginModal from "../components/LoginModal";
-import { useAuth } from "../context/AuthContext";
+import StoryBar from "../components/stories/StoryBar";
+import FacebookStoryViewer from "../components/stories/FacebookStoryViewer";
+import CreateStoryModal from "../components/stories/CreateStoryModal";
+import type { StoryAuthorGroup } from "../components/stories/story-types";
+import InstagramPostCard, { type FeedPostItem } from "../components/shop/InstagramPostCard";
+import { getEffectiveSellerId, hasSellerConsoleAccess, useAuth } from "../context/AuthContext";
 import {
   ApiError,
   apiAssetUrl,
+  apiFetch,
   cartApi,
+  conversationsApi,
   productsApi,
   sellerDisplayName,
   wishlistApi,
   type Product as ApiProduct,
 } from "@/app/lib/api";
+import { notifySellerDataChanged, useSellerSync } from "@/app/lib/seller-sync";
 
 type Badge = "available" | "upcoming" | "auction" | "held" | "sold";
 
-interface ShopItem {
-  id: string | number;
-  apiId?: string;
-  name: string;
-  brand: string;
-  size: string;
-  condition: string;
-  meta: string;
-  shop: string;
-  shopInitial: string;
-  price: number;
-  priceLabel: string;
-  badge: Badge;
-  badgeLabel?: string;
+interface ShopItem extends FeedPostItem {
   imageUrl?: string;
-  isWishlist?: boolean;
+  imageCount?: number;
   heldCountdown?: string;
-  dropTime?: string;
-  category: string;
   style: string;
 }
+
+const CATEGORY_NORMALIZATION: Record<string, string> = {
+  "áo khoác": "jackets",
+  jackets: "jackets",
+  áo: "shirts",
+  shirts: "shirts",
+  váy: "dresses",
+  dresses: "dresses",
+  quần: "denim",
+  denim: "denim",
+  hoodies: "hoodies",
+  túi: "bags",
+  bags: "bags",
+  giày: "accessories",
+  "phụ kiện": "accessories",
+  vintage: "accessories",
+  accessories: "accessories",
+};
+
+const normalizeCategoryKey = (value: string) =>
+  CATEGORY_NORMALIZATION[value.trim().toLowerCase()] ?? value.trim().toLowerCase();
 
 
 const CATEGORIES = [
@@ -87,19 +100,27 @@ function mapApiProductToShopItem(
     product.status === "SOLD" || product.availabilityStatus === "sold"
       ? "sold"
       : product.status === "AUCTION"
-      ? "auction"
-      : product.availabilityStatus === "upcoming_drop"
-      ? "upcoming"
-      : product.availabilityStatus === "held"
-      ? "held"
-      : "available";
+        ? "auction"
+        : product.availabilityStatus === "upcoming_drop"
+          ? "upcoming"
+          : product.availabilityStatus === "held"
+            ? "held"
+            : "available";
 
   const shopName = sellerDisplayName(product.seller);
+  const resolvedImages = (product.images ?? [])
+    .map((img) => apiAssetUrl(img))
+    .filter(Boolean);
 
   return {
     id: product.id,
     apiId: product.id,
+    sellerId: product.sellerId,
+    sellerAvatar: product.seller?.avatar ? apiAssetUrl(product.seller.avatar) : null,
+    sellerVerified: Boolean(product.seller?.isVerified),
+    sellerReputation: product.seller?.reputation ?? 0,
     name: product.title,
+    description: product.description,
     brand: product.brand || "Hàng si",
     size: product.size ? `Size ${product.size}` : "Free Size",
     condition: conditionLabel(product.condition),
@@ -111,22 +132,38 @@ function mapApiProductToShopItem(
     price: product.price,
     priceLabel: formatVnd(product.price),
     badge,
-    imageUrl: product.images[0] ? apiAssetUrl(product.images[0]) : "",
+    images: resolvedImages,
+    imageUrl: resolvedImages[0] || "",
+    imageCount: resolvedImages.length,
     isWishlist: wishlistIds.has(product.id),
     category: product.category || "Accessories",
+    createdAt: product.createdAt,
     style: "Vintage",
   };
 }
 
-export default function ShopPage() {
-  const { isLoggedIn } = useAuth();
+function ShopContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const filterSellerId = searchParams.get("sellerId") || "";
+  const searchQ = searchParams.get("search") || searchParams.get("q") || "";
+  const promoteProductId = searchParams.get("promoteProductId");
+  const promoteAuctionId = searchParams.get("promoteAuctionId");
+
+  const { isLoggedIn, token, user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
+  const canCreateListing = hasSellerConsoleAccess(user) && !isAdmin;
+  const effectiveSellerId = getEffectiveSellerId(user);
 
   const [activeCategory, setActiveCategory] = useState<string>("All");
-  const [activeAvailability, setActiveAvailability] = useState<"all" | Badge>("all");
+  const [activeAvailability, setActiveAvailability] = useState<"all" | Badge>(
+    searchParams.get("filter") === "upcoming" ? "upcoming" : "all"
+  );
   const [selectedCondition, setSelectedCondition] = useState<string>("");
   const [selectedStyle, setSelectedStyle] = useState<string>("");
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("newest");
+  const [viewMode, setViewMode] = useState<"feed" | "grid">("feed");
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
@@ -134,23 +171,96 @@ export default function ShopPage() {
   const [modalSource, setModalSource] = useState<string>("general");
   const [noticeMessage, setNoticeMessage] = useState<string>("");
   const [noticeIsError, setNoticeIsError] = useState(false);
+  const [noticeSeq, setNoticeSeq] = useState(0);
   const [cartIds, setCartIds] = useState<string[]>([]);
   const [cartBusyId, setCartBusyId] = useState<string>("");
 
   const [items, setItems] = useState<ShopItem[]>([]);
   const [visibleCount, setVisibleCount] = useState<number>(12);
 
-  // Fetch real API items if available
+  const [storyGroups, setStoryGroups] = useState<StoryAuthorGroup[]>([]);
+  const [storiesLoading, setStoriesLoading] = useState(true);
+  const [activeGroupIndex, setActiveGroupIndex] = useState<number | null>(null);
+  const [isCreateStoryOpen, setIsCreateStoryOpen] = useState(
+    Boolean(promoteProductId || promoteAuctionId)
+  );
+
   useEffect(() => {
-    let cancelled = false;
+    if (!promoteProductId && !promoteAuctionId) return;
+    const t = window.setTimeout(() => setIsCreateStoryOpen(true), 0);
+    return () => window.clearTimeout(t);
+  }, [promoteAuctionId, promoteProductId]);
 
+  const loadStories = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ data?: StoryAuthorGroup[] }>("/api/stories", {
+        token,
+      });
+      if (res?.data) setStoryGroups(res.data);
+    } catch {
+      // keep existing stories on transient error
+    } finally {
+      setStoriesLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadStories();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [loadStories]);
+
+  useSellerSync(loadStories, true);
+
+  const handleStoryViewedLocal = useCallback((storyId: string) => {
+    setStoryGroups((prev) =>
+      prev.map((grp) => {
+        const updatedStories = grp.stories.map((st) =>
+          st.id === storyId ? { ...st, viewedByMe: true, viewsCount: st.viewsCount + 1 } : st
+        );
+        return {
+          ...grp,
+          stories: updatedStories,
+          hasUnviewed: updatedStories.some((s) => !s.viewedByMe),
+        };
+      })
+    );
+  }, []);
+
+  const handleStoryReactedLocal = useCallback(
+    (
+      storyId: string,
+      myReaction: string | null,
+      reactionCounts: Record<string, number>,
+      reactionsCount: number
+    ) => {
+      setStoryGroups((prev) =>
+        prev.map((grp) => ({
+          ...grp,
+          stories: grp.stories.map((st) =>
+            st.id === storyId
+              ? { ...st, myReaction, reactionCounts, reactionsCount }
+              : st
+          ),
+        }))
+      );
+    },
+    []
+  );
+
+  const loadCatalog = useCallback(() => {
     Promise.allSettled([
-      productsApi.list({ limit: 100, sortBy: "newest" }),
-      isLoggedIn ? wishlistApi.list({ limit: 100 }) : Promise.resolve({ data: [] }),
+      productsApi.list({
+        limit: 100,
+        sortBy: "newest",
+        ...(filterSellerId ? { sellerId: filterSellerId } : {}),
+        ...(searchQ ? { search: searchQ } : {}),
+      }),
+      isLoggedIn ? wishlistApi.list({ limit: 50 }) : Promise.resolve({ data: [] }),
+      isLoggedIn ? cartApi.list({ limit: 50 }) : Promise.resolve({ data: [] }),
     ])
-      .then(([productsResult, wishlistResult]) => {
-        if (cancelled) return;
-
+      .then(([productsResult, wishlistResult, cartResult]) => {
         const wishlistIds = new Set<string>();
         if (wishlistResult.status === "fulfilled" && "data" in wishlistResult.value) {
           (wishlistResult.value.data as { productId?: string }[]).forEach((item) => {
@@ -158,11 +268,15 @@ export default function ShopPage() {
           });
         }
 
-        if (
-          productsResult.status === "fulfilled" &&
-          productsResult.value.data &&
-          productsResult.value.data.length > 0
-        ) {
+        if (cartResult.status === "fulfilled" && "data" in cartResult.value) {
+          setCartIds(
+            (cartResult.value.data as { productId: string }[]).map((cartItem) => cartItem.productId)
+          );
+        } else if (!isLoggedIn) {
+          setCartIds([]);
+        }
+
+        if (productsResult.status === "fulfilled" && productsResult.value.data) {
           const apiItems = productsResult.value.data.map((p, i) =>
             mapApiProductToShopItem(p, i, wishlistIds)
           );
@@ -170,13 +284,28 @@ export default function ShopPage() {
         }
       })
       .catch(() => {
-        // Lỗi tải thì để danh sách trống
+        // Lỗi tải thì giữ nguyên trạng thái hiện tại
       });
+  }, [filterSellerId, isLoggedIn, searchQ]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoggedIn]);
+  useEffect(() => {
+    const t = window.setTimeout(loadCatalog, 0);
+    return () => window.clearTimeout(t);
+  }, [loadCatalog]);
+
+  useSellerSync(loadCatalog, true);
+
+  const showNotice = useCallback((message: string, isError = false) => {
+    setNoticeIsError(isError);
+    setNoticeMessage(message);
+    setNoticeSeq((seq) => seq + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!noticeMessage) return;
+    const t = window.setTimeout(() => setNoticeMessage(""), 4500);
+    return () => window.clearTimeout(t);
+  }, [noticeMessage, noticeSeq]);
 
   const toggleWishlist = async (item: ShopItem) => {
     if (!isLoggedIn) {
@@ -194,36 +323,26 @@ export default function ShopPage() {
       try {
         if (nextWishlist) {
           await wishlistApi.add(item.apiId);
+          showNotice(`Đã lưu "${item.name}" vào Yêu thích.`);
         } else {
           await wishlistApi.remove(item.apiId);
+          showNotice(`Đã bỏ "${item.name}" khỏi Yêu thích.`);
         }
+        notifySellerDataChanged();
       } catch (err) {
-        if (nextWishlist && err instanceof ApiError && err.status === 409) return;
+        if (nextWishlist && err instanceof ApiError && err.status === 409) {
+          showNotice(`"${item.name}" đã có trong Yêu thích.`);
+          return;
+        }
         setItems((prev) =>
           prev.map((x) => (x.id === item.id ? { ...x, isWishlist: item.isWishlist } : x))
         );
+        showNotice(
+          err instanceof ApiError ? err.message : "Không thể cập nhật Yêu thích.",
+          true
+        );
       }
     }
-  };
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    let cancelled = false;
-    cartApi
-      .list({ limit: 100 })
-      .then((res) => {
-        if (!cancelled) setCartIds(res.data.map((cartItem) => cartItem.productId));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoggedIn]);
-
-  const showNotice = (message: string, isError = false) => {
-    setNoticeIsError(isError);
-    setNoticeMessage(message);
-    window.setTimeout(() => setNoticeMessage(""), 4500);
   };
 
   const handleAddToCart = async (item: ShopItem) => {
@@ -244,6 +363,7 @@ export default function ShopPage() {
       await cartApi.add(productId);
       setCartIds((current) => (current.includes(productId) ? current : [...current, productId]));
       showNotice(`Đã thêm "${item.name}" vào giỏ hàng.`);
+      notifySellerDataChanged();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setCartIds((current) => (current.includes(productId) ? current : [...current, productId]));
@@ -256,14 +376,105 @@ export default function ShopPage() {
     }
   };
 
-  const handleActionClick = (type: string) => {
+  const handleDropReminder = async (item: ShopItem) => {
     if (!isLoggedIn) {
-      setModalSource(type);
+      setModalSource("reminder");
       setLoginModalOpen(true);
-    } else {
-      setNoticeMessage("Thông báo đã được ghi nhận vào tài khoản của bạn.");
-      setTimeout(() => setNoticeMessage(""), 4000);
+      return;
     }
+    if (!item.apiId) {
+      showNotice("Không xác định được sản phẩm Drop để đặt nhắc.", true);
+      return;
+    }
+    if (item.isWishlist) {
+      await toggleWishlist(item);
+      return;
+    }
+    setItems((prev) =>
+      prev.map((x) => (x.id === item.id ? { ...x, isWishlist: true } : x))
+    );
+    try {
+      await wishlistApi.add(item.apiId);
+      showNotice(`Đã lưu "${item.name}" vào Yêu thích để nhắc khi mở bán.`);
+      notifySellerDataChanged();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        showNotice(`"${item.name}" đã được lưu nhắc mở bán trong Yêu thích.`);
+        return;
+      }
+      setItems((prev) =>
+        prev.map((x) => (x.id === item.id ? { ...x, isWishlist: item.isWishlist } : x))
+      );
+      showNotice(err instanceof ApiError ? err.message : "Không thể đặt nhắc mở bán.", true);
+    }
+  };
+
+  const handleChatSeller = async (item: ShopItem) => {
+    if (!isLoggedIn) {
+      setModalSource("general");
+      setLoginModalOpen(true);
+      return;
+    }
+    if (!item.sellerId || !item.apiId) {
+      router.push(item.apiId ? `/products/${item.apiId}` : "/messages");
+      return;
+    }
+    try {
+      const res = await conversationsApi.start({
+        sellerId: item.sellerId,
+        productId: item.apiId,
+      });
+      router.push(`/messages?c=${res.data.id}`);
+    } catch (err) {
+      showNotice(
+        err instanceof ApiError ? err.message : "Không thể mở cuộc trò chuyện với shop.",
+        true
+      );
+    }
+  };
+
+  const handleSharePost = async (relativeUrl: string) => {
+    if (typeof window === "undefined") return;
+    const shareUrl = `${window.location.origin}${relativeUrl}`;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        showNotice("Đã sao chép liên kết bài đăng.");
+        return;
+      }
+    } catch {
+      // Fallback below when clipboard API is unavailable or denied
+    }
+
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = shareUrl;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (copied) {
+        showNotice("Đã sao chép liên kết bài đăng.");
+        return;
+      }
+    } catch {
+      // Ignore fallback error
+    }
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: "REWORE 2hand", url: shareUrl });
+        return;
+      } catch {
+        // User cancelled or share failed
+      }
+    }
+
+    showNotice("Không thể sao chép liên kết tự động. Hãy sao chép từ thanh địa chỉ.", true);
   };
 
   const clearAllFilters = () => {
@@ -280,9 +491,8 @@ export default function ShopPage() {
     let result = [...items];
 
     if (activeCategory !== "All") {
-      result = result.filter(
-        (i) => i.category.toLowerCase() === activeCategory.toLowerCase()
-      );
+      const targetKey = normalizeCategoryKey(activeCategory);
+      result = result.filter((i) => normalizeCategoryKey(i.category) === targetKey);
     }
 
     if (activeAvailability !== "all") {
@@ -344,9 +554,8 @@ export default function ShopPage() {
       {/* Global alert toast if action triggered */}
       {noticeMessage && (
         <div
-          className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] text-white px-6 py-3 rounded-full shadow-lg text-sm flex items-center gap-2 ${
-            noticeIsError ? "bg-[#ba1a1a]" : "bg-[#392e25]"
-          }`}
+          className={`fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] text-white px-6 py-3 rounded-full shadow-lg text-sm flex items-center gap-2 ${noticeIsError ? "bg-[#ba1a1a]" : "bg-[#392e25]"
+            }`}
           role="status"
         >
           <span className={`material-symbols-outlined text-lg ${noticeIsError ? "text-white" : "text-[#dae9b5]"}`}>
@@ -357,81 +566,167 @@ export default function ShopPage() {
       )}
 
       {/* MAIN CONTENT CANVAS (1200px Max) */}
-      <main className="flex-grow w-full max-w-[1200px] mx-auto px-5 sm:px-6 py-8">
-        {/* PAGE HEADER */}
-        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 pt-2">
-          <div>
-            <h1 className="font-display-lg text-3xl sm:text-5xl text-[#231a11] tracking-tight font-bold">
-              Đồ 2hand mới đăng
-            </h1>
-            <p className="font-body-md text-sm sm:text-base text-[#55433d] mt-1">
-              Giá từ 100K đến 500K · Mỗi món chỉ có một chiếc
-            </p>
+      <main className="flex-grow w-full max-w-[1280px] mx-auto px-5 md:px-12 py-6">
+        {/* STORIES & DROPS RAIL */}
+        <StoryBar
+          groups={storyGroups}
+          loading={storiesLoading}
+          onCreateStory={() => {
+            if (!isLoggedIn) {
+              setModalSource("story");
+              setLoginModalOpen(true);
+              return;
+            }
+            setIsCreateStoryOpen(true);
+          }}
+          onOpenGroup={(idx) => setActiveGroupIndex(idx)}
+        />
+
+        {filterSellerId && (
+          <div className="mb-4 px-4 py-2.5 rounded-xl bg-[#fff1e8] border border-[#231a11]/[0.08] flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#7b2e14]">
+              Đang lọc theo gian hàng Seller
+            </span>
+            <Link href="/shop" className="font-bold text-[#974226] hover:underline">
+              Xem tất cả gian hàng
+            </Link>
+          </div>
+        )}
+
+        {/* EDITORIAL PAGE HEADER + INLINE ESCROW PROVENANCE */}
+        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 pt-1 border-b border-[#231a11]/[0.07]">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <h1 className="font-display-lg text-3xl sm:text-[42px] text-[#231a11] tracking-[-0.025em] leading-[1.08] font-bold">
+                Đồ 2hand mới đăng
+              </h1>
+              <span className="tabular-nums text-xs font-semibold text-[#88726c]">
+                {filteredItems.length} món tuyển chọn
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#55433d]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4b25]">
+                <span className="material-symbols-outlined text-[15px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                  verified_user
+                </span>
+                100% Escrow bảo đảm
+              </span>
+              <span className="text-[#dbc1b9]">·</span>
+              <span>Kiểm định mô tả thật</span>
+              <span className="text-[#dbc1b9]">·</span>
+              <span>Mỗi món chỉ có một chiếc</span>
+            </div>
           </div>
 
-          {/* Sort Dropdown Selector */}
-          <div className="flex items-center gap-3">
-            <label
-              htmlFor="sort-select"
-              className="font-label-sm text-xs text-[#55433d] tracking-wider uppercase font-semibold"
-            >
-              Sắp xếp
-            </label>
-            <div className="relative">
-              <select
-                id="sort-select"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="appearance-none bg-white border border-[#dbc1b9]/60 text-[#231a11] font-label-md text-xs font-semibold py-2.5 pl-4 pr-10 rounded-full shadow-xs focus:border-[#231a11] focus:ring-0 cursor-pointer"
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Feed vs Grid View Toggle */}
+            <div className="inline-flex items-center rounded-full bg-[#f8e5d6]/80 border border-[#231a11]/[0.08] p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("feed")}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "feed"
+                    ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                    : "text-[#55433d] hover:text-[#231a11]"
+                  }`}
+                title="Xem dạng feed dọc giống Instagram"
               >
-                <option value="newest">Mới đăng</option>
-                <option value="low-to-high">Giá: thấp đến cao</option>
-                <option value="high-to-low">Giá: cao đến thấp</option>
-                <option value="ending-soon">Sắp kết thúc</option>
-              </select>
-              <span className="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
-                expand_more
-              </span>
+                <span className="material-symbols-outlined text-[15px]">view_agenda</span>
+                <span>Feed dọc</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "grid"
+                    ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                    : "text-[#55433d] hover:text-[#231a11]"
+                  }`}
+                title="Xem dạng lưới 4 cột"
+              >
+                <span className="material-symbols-outlined text-[15px]">grid_view</span>
+                <span>Lưới</span>
+              </button>
+            </div>
+
+            {canCreateListing && (
+              <Link
+                href="/seller/products/new"
+                className="px-4 py-2 bg-[#974226] hover:bg-[#7a3320] text-white rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs"
+              >
+                <span className="material-symbols-outlined text-[15px]">add_a_photo</span>
+                <span>Đăng bài mới</span>
+              </Link>
+            )}
+
+            <Link
+              href="/auctions"
+              className="px-4 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[15px]">gavel</span>
+              <span>Live Auctions</span>
+              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+            </Link>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="sort-select"
+                className="font-label-sm text-[11px] text-[#88726c] tracking-wider uppercase font-semibold"
+              >
+                Sắp xếp
+              </label>
+              <div className="relative">
+                <select
+                  id="sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-9 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
+                >
+                  <option value="newest">Mới đăng</option>
+                  <option value="low-to-high">Giá: thấp đến cao</option>
+                  <option value="high-to-low">Giá: cao đến thấp</option>
+                  <option value="ending-soon">Sắp kết thúc</option>
+                </select>
+                <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
+                  expand_more
+                </span>
+              </div>
             </div>
           </div>
         </section>
 
         {/* STICKY HORIZONTAL FILTER BAR */}
-        <section className="sticky top-20 z-40 bg-[#fff8f5]/95 backdrop-blur-md py-3 -mx-2 px-2 border-b border-[#dbc1b9]/30 space-y-3 mb-6">
-          {/* Primary Category Pills & Quick Controls */}
-          <div className="flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
-            <div className="flex items-center gap-2">
+        <section className="sticky top-20 z-40 bg-[#fff8f5]/92 backdrop-blur-md py-3 border-b border-[#231a11]/[0.07] space-y-2.5 mb-7">
+          {/* Primary Category Pills & Availability Tabs */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
               {CATEGORIES.map((cat) => {
                 const isActive = activeCategory === cat;
                 return (
                   <button
                     key={cat}
                     onClick={() => setActiveCategory(cat)}
-                    className={`px-5 py-2 rounded-full font-label-md text-xs font-semibold transition-all active:scale-95 whitespace-nowrap shadow-xs ${
-                      isActive
-                        ? "bg-[#974226] text-white shadow-sm"
-                        : "bg-white border border-[#dbc1b9]/50 hover:border-[#231a11] text-[#231a11]"
-                    }`}
+                    className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${isActive
+                        ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
+                        : "bg-white/90 border border-[#231a11]/10 hover:border-[#974226]/50 text-[#55433d] hover:text-[#231a11]"
+                      }`}
                   >
-                    {cat === "All" ? "Tất cả" : categoryLabel(cat)}
+                    {cat}
                   </button>
                 );
               })}
             </div>
 
             {/* Availability Segmented Control */}
-            <div className="hidden xl:flex items-center bg-[#f8e5d6]/60 p-1 rounded-full border border-[#dbc1b9]/30 text-xs font-medium">
+            <div className="flex items-center bg-[#f8e5d6]/70 p-1 rounded-full border border-[#231a11]/[0.07] text-xs font-medium overflow-x-auto no-scrollbar self-start lg:self-auto">
               {AVAILABILITY_TABS.map((tab) => {
                 const isSelected = activeAvailability === tab.value;
                 return (
                   <button
                     key={tab.value}
                     onClick={() => setActiveAvailability(tab.value)}
-                    className={`px-3 py-1 rounded-full transition-all ${
-                      isSelected
-                        ? "bg-white text-[#231a11] shadow-xs font-bold"
+                    className={`px-3 py-1 rounded-full transition-all whitespace-nowrap ${isSelected
+                        ? "bg-white text-[#974226] shadow-xs font-bold"
                         : "text-[#55433d] hover:text-[#231a11]"
-                    }`}
+                      }`}
                   >
                     {tab.label}
                   </button>
@@ -440,20 +735,23 @@ export default function ShopPage() {
             </div>
           </div>
 
-          {/* Second Row: Filter Dropdowns & Active Chips */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          {/* Second Row: Faceted Dropdowns & Active Chips */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 flex-wrap">
               {/* Condition Dropdown */}
               <div className="relative">
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "cond" ? null : "cond")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#dbc1b9]/60 bg-white text-xs font-medium text-[#231a11] hover:bg-[#f8e5d6]/40 transition-colors"
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedCondition
+                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    }`}
                 >
                   <span>{selectedCondition ? `Cond: ${selectedCondition}` : "Condition"}</span>
-                  <span className="text-xs">▾</span>
+                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
                 </button>
                 {openDropdown === "cond" && (
-                  <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-[#dbc1b9]/40 rounded-xl shadow-lg p-2 z-50 space-y-1">
+                  <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-[#231a11]/10 rounded-xl shadow-[0_12px_32px_rgba(35,26,17,0.12)] p-1.5 z-50 space-y-0.5">
                     {["New", "Like New", "Excellent", "Very Good", "Good"].map((cnd) => (
                       <button
                         key={cnd}
@@ -461,9 +759,8 @@ export default function ShopPage() {
                           setSelectedCondition(selectedCondition === cnd ? "" : cnd);
                           setOpenDropdown(null);
                         }}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium ${
-                          selectedCondition === cnd ? "bg-[#feeadc] text-[#974226]" : "hover:bg-[#fff8f5]"
-                        }`}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${selectedCondition === cnd ? "bg-[#feeadc] text-[#974226] font-semibold" : "hover:bg-[#fff8f5]"
+                          }`}
                       >
                         {cnd}
                       </button>
@@ -476,13 +773,16 @@ export default function ShopPage() {
               <div className="relative">
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "price" ? null : "price")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#dbc1b9]/60 bg-white text-xs font-medium text-[#231a11] hover:bg-[#f8e5d6]/40 transition-colors"
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedPriceRange
+                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    }`}
                 >
-                  <span>{selectedPriceRange ? "Price filter" : "Price"}</span>
-                  <span className="text-xs">▾</span>
+                  <span>{selectedPriceRange ? "Price filtered" : "Price"}</span>
+                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
                 </button>
                 {openDropdown === "price" && (
-                  <div className="absolute left-0 top-full mt-1.5 w-48 bg-white border border-[#dbc1b9]/40 rounded-xl shadow-lg p-2 z-50 space-y-1">
+                  <div className="absolute left-0 top-full mt-1.5 w-48 bg-white border border-[#231a11]/10 rounded-xl shadow-[0_12px_32px_rgba(35,26,17,0.12)] p-1.5 z-50 space-y-0.5">
                     {[
                       { label: "Dưới 200k", val: "<200k" },
                       { label: "200k — 350k", val: "200k-350k" },
@@ -495,9 +795,8 @@ export default function ShopPage() {
                           setSelectedPriceRange(selectedPriceRange === p.val ? "" : p.val);
                           setOpenDropdown(null);
                         }}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium ${
-                          selectedPriceRange === p.val ? "bg-[#feeadc] text-[#974226]" : "hover:bg-[#fff8f5]"
-                        }`}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${selectedPriceRange === p.val ? "bg-[#feeadc] text-[#974226] font-semibold" : "hover:bg-[#fff8f5]"
+                          }`}
                       >
                         {p.label}
                       </button>
@@ -510,13 +809,16 @@ export default function ShopPage() {
               <div className="relative">
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "style" ? null : "style")}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#dbc1b9]/60 bg-white text-xs font-medium text-[#231a11] hover:bg-[#f8e5d6]/40 transition-colors"
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedStyle
+                      ? "bg-[#feeadc] border-[#974226]/40 text-[#974226] font-semibold"
+                      : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
+                    }`}
                 >
                   <span>{selectedStyle ? `Style: ${selectedStyle}` : "Style"}</span>
-                  <span className="text-xs">▾</span>
+                  <span className="material-symbols-outlined text-[16px]">expand_more</span>
                 </button>
                 {openDropdown === "style" && (
-                  <div className="absolute left-0 top-full mt-1.5 w-40 bg-white border border-[#dbc1b9]/40 rounded-xl shadow-lg p-2 z-50 space-y-1">
+                  <div className="absolute left-0 top-full mt-1.5 w-40 bg-white border border-[#231a11]/10 rounded-xl shadow-[0_12px_32px_rgba(35,26,17,0.12)] p-1.5 z-50 space-y-0.5">
                     {["Vintage", "Tailored", "Streetwear", "Minimalist", "Workwear"].map((st) => (
                       <button
                         key={st}
@@ -524,9 +826,8 @@ export default function ShopPage() {
                           setSelectedStyle(selectedStyle === st ? "" : st);
                           setOpenDropdown(null);
                         }}
-                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium ${
-                          selectedStyle === st ? "bg-[#feeadc] text-[#974226]" : "hover:bg-[#fff8f5]"
-                        }`}
+                        className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${selectedStyle === st ? "bg-[#feeadc] text-[#974226] font-semibold" : "hover:bg-[#fff8f5]"
+                          }`}
                       >
                         {st}
                       </button>
@@ -535,162 +836,273 @@ export default function ShopPage() {
                 )}
               </div>
 
-              <span className="h-4 w-px bg-[#dbc1b9]/50 mx-1 hidden sm:inline-block"></span>
+              {(selectedCondition || selectedStyle || selectedPriceRange) && (
+                <span className="h-4 w-px bg-[#231a11]/12 mx-0.5 hidden sm:inline-block" />
+              )}
 
               {/* Removable active filter chips */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 {selectedCondition && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ede1d2] text-[#201b12] text-xs font-medium">
-                    Condition: {selectedCondition}
+                    {selectedCondition}
                     <button
                       onClick={() => setSelectedCondition("")}
-                      className="hover:text-[#974226] font-bold ml-0.5"
+                      className="hover:text-[#974226] inline-flex"
+                      aria-label="Xóa lọc tình trạng"
                     >
-                      ✕
+                      <span className="material-symbols-outlined text-[14px]">close</span>
                     </button>
                   </span>
                 )}
                 {selectedStyle && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ede1d2] text-[#201b12] text-xs font-medium">
-                    Style: {selectedStyle}
+                    {selectedStyle}
                     <button
                       onClick={() => setSelectedStyle("")}
-                      className="hover:text-[#974226] font-bold ml-0.5"
+                      className="hover:text-[#974226] inline-flex"
+                      aria-label="Xóa lọc phong cách"
                     >
-                      ✕
+                      <span className="material-symbols-outlined text-[14px]">close</span>
                     </button>
                   </span>
                 )}
                 {selectedPriceRange && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ede1d2] text-[#201b12] text-xs font-medium">
-                    Price filtered
+                    Giá đã lọc
                     <button
                       onClick={() => setSelectedPriceRange("")}
-                      className="hover:text-[#974226] font-bold ml-0.5"
+                      className="hover:text-[#974226] inline-flex"
+                      aria-label="Xóa lọc giá"
                     >
-                      ✕
+                      <span className="material-symbols-outlined text-[14px]">close</span>
                     </button>
                   </span>
                 )}
               </div>
             </div>
 
-            <button
-              onClick={clearAllFilters}
-              className="text-[#974226] hover:text-[#b65a3c] font-label-sm text-xs font-semibold underline underline-offset-4 transition-colors"
-            >
-              Clear all
-            </button>
+            {(selectedCondition || selectedStyle || selectedPriceRange || activeCategory !== "All" || activeAvailability !== "all") && (
+              <button
+                onClick={clearAllFilters}
+                className="text-[#974226] hover:text-[#7a3320] text-xs font-semibold underline underline-offset-4 transition-colors"
+              >
+                Xóa bộ lọc
+              </button>
+            )}
           </div>
         </section>
 
-        {/* SLIM PLATFORM TRUST & COMMERCE STRIP */}
-        <section className="mb-8 w-full bg-[#fff1e8] border border-[#dbc1b9]/30 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#feeadc] border border-[#dbc1b9]/40 flex-shrink-0 flex items-center justify-center text-[#974226]">
-              <span className="material-symbols-outlined text-2xl">verified_user</span>
+        {/* MAIN FEED: INSTAGRAM VERTICAL STREAM (DEFAULT) OR 4-COLUMN GRID */}
+        {viewMode === "feed" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,580px)_320px] justify-center gap-10 items-start">
+            <div className="space-y-8 min-w-0">
+              {displayedItems.length === 0 ? (
+                <div className="bg-white rounded-[22px] border border-[#231a11]/[0.08] p-12 text-center space-y-3">
+                  <span className="material-symbols-outlined text-4xl text-[#88726c]">inventory_2</span>
+                  <p className="text-base font-bold text-[#231a11]">Chưa tìm thấy bài đăng phù hợp</p>
+                  <p className="text-xs text-[#655d52]">Thử xóa bộ lọc hoặc chuyển danh mục khác.</p>
+                </div>
+              ) : (
+                displayedItems.map((item) => (
+                  <InstagramPostCard
+                    key={item.id}
+                    item={item}
+                    onToggleWishlist={() => toggleWishlist(item)}
+                    onAddToCart={() => handleAddToCart(item)}
+                    onChatSeller={() => void handleChatSeller(item)}
+                    onShare={handleSharePost}
+                    inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
+                    cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
+                    isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
+                    onActionClick={() => void handleDropReminder(item)}
+                  />
+                ))
+              )}
             </div>
 
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="font-label-md text-sm font-bold text-[#231a11]">
-                  Mua sắm Thời trang Tuyển chọn &amp; Đấu giá Minh bạch
-                </h4>
-                <span className="inline-flex items-center gap-1 text-[11px] bg-[#dae9b5] text-[#151f01] font-semibold px-2.5 py-0.5 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#556138]"></span>
-                  100% Escrow Bảo đảm
-                </span>
+            {/* Sticky Editorial Side Rail on Desktop */}
+            <aside className="hidden lg:block sticky top-48 space-y-4">
+              {isAdmin ? (
+                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
+                  <h3 className="text-sm font-bold text-[#231a11]">
+                    Chế độ Quản trị (Admin)
+                  </h3>
+                  <p className="text-xs text-[#55433d] leading-relaxed">
+                    Bạn đang giám sát bảng tin công khai với vai trò Admin. Quay lại Admin Console để duyệt shop, kiểm duyệt sản phẩm và xác nhận đơn.
+                  </p>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Link
+                      href="/admin"
+                      className="w-full py-2.5 px-4 rounded-full bg-[#231a11] hover:bg-[#3a2d20] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
+                      <span>Vào Admin Dashboard</span>
+                    </Link>
+                    <Link
+                      href="/admin/products"
+                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">styler</span>
+                      <span>Kiểm duyệt sản phẩm</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : canCreateListing ? (
+                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
+                  <h3 className="text-sm font-bold text-[#231a11]">
+                    Kênh Người bán (Seller)
+                  </h3>
+                  <p className="text-xs text-[#55433d] leading-relaxed">
+                    Đăng bài tối đa 10 ảnh Carousel kiểu Instagram, quản lý đơn hàng và phản hồi khách mua.
+                  </p>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Link
+                      href="/seller/products/new"
+                      className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">add_a_photo</span>
+                      <span>Đăng bài bán mới</span>
+                    </Link>
+                    <Link
+                      href="/seller/dashboard"
+                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">storefront</span>
+                      <span>Seller Dashboard</span>
+                    </Link>
+                    <Link
+                      href="/seller/messages"
+                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">chat</span>
+                      <span>Tin nhắn khách hàng</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
+                  <h3 className="text-sm font-bold text-[#231a11]">
+                    Không gian Người mua (User)
+                  </h3>
+                  <p className="text-xs text-[#55433d] leading-relaxed">
+                    Theo dõi đơn mua Escrow, món đang giữ 15 phút, đấu giá và danh sách yêu thích của bạn.
+                  </p>
+                  <div className="flex flex-col gap-2 pt-1">
+                    <Link
+                      href="/profile"
+                      className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">person</span>
+                      <span>User Dashboard &amp; Đơn mua</span>
+                    </Link>
+                    <Link
+                      href="/auctions"
+                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">gavel</span>
+                      <span>Phòng đấu giá trực tiếp</span>
+                    </Link>
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-[#fff1e8]/75 rounded-[20px] border border-[#231a11]/[0.07] p-5 space-y-2.5 text-xs text-[#55433d]">
+                <p className="font-bold text-[#231a11] flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[17px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
+                    verified_user
+                  </span>
+                  Cam kết Escrow REWORE
+                </p>
+                <p>• Tiền được sàn giữ an toàn đến khi bạn xác nhận đã nhận hàng.</p>
+                <p>• Giữ món 15 phút để yên tâm kiểm tra trước khi thanh toán.</p>
+                <p>• Nhắn tin trực tiếp với chủ shop ngay dưới từng bài đăng.</p>
               </div>
-              <p className="font-body-md text-xs text-[#55433d] mt-0.5">
-                Đồ thường mua ngay dễ dàng qua Giỏ hàng. Đồ hiếm được người bán mở đấu giá để bạn trả giá tự do theo giá trị mong muốn.
-              </p>
+            </aside>
+          </div>
+        ) : (
+          <>
+            {/* PRODUCT GRID: BATCH 1 (Cards 1-8) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-9">
+              {firstBatch.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  item={item}
+                  onToggleWishlist={() => toggleWishlist(item)}
+                  onAddToCart={() => handleAddToCart(item)}
+                  inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
+                  cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
+                  isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
+                  onActionClick={() => void handleDropReminder(item)}
+                />
+              ))}
             </div>
-          </div>
 
-          <Link
-            href="/auctions"
-            className="px-4 py-2 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all inline-flex items-center gap-1.5 flex-shrink-0 self-end sm:self-center shadow-xs active:scale-95"
-          >
-            <span className="material-symbols-outlined text-[16px]">gavel</span>
-            <span>Khám phá Live Auctions</span>
-          </Link>
-        </section>
+            {/* INTERSPERSED EDITORIAL BANNER (Span 4 cols) */}
+            <section className="my-12 relative w-full rounded-[24px] overflow-hidden shadow-md">
+              <div className="relative min-h-[340px] flex items-center px-6 sm:px-14 py-12">
+                {/* Background image */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuCk4tS-sVgHddlAqH2E1PHbMkHSLRAlVV15lllVHVi-02bgB3R3HkmBn9Z6_MMH7qN5XxCmxZQ9l85LXNQ7avbbSKRVG_p06a6p1iq0xbe26nFmknb2BPIRSz6KRGYsvxVhc6Qi7tG3kLzmstUz3cmKCmPyFpdDt0s80BP6IMN5fiYfrO4HbZXKiJQvOHOBsD-E6YfbtioIHY8Mdl12isI0fmxY4bYS7AQJcBcw-ko"
+                  alt="Editorial lookbook"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+                {/* Dark warm editorial gradient overlay */}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#392e25]/95 via-[#392e25]/80 to-transparent"></div>
 
-        {/* PRODUCT GRID: BATCH 1 (Cards 1-8) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {firstBatch.map((item) => (
-            <ProductCard
-              key={item.id}
-              item={item}
-              onToggleWishlist={() => toggleWishlist(item)}
-              onAddToCart={() => handleAddToCart(item)}
-              inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
-              cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
-              onActionClick={handleActionClick}
-            />
-          ))}
-        </div>
+                <div className="relative z-10 max-w-xl text-[#ffeee1] space-y-4">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#974226]/85 backdrop-blur-md text-white text-[12px] font-semibold tracking-wider uppercase">
+                    <span className="w-2 h-2 rounded-full bg-[#dae9b5] animate-ping"></span>
+                    Đồ si tuyển mỗi tuần
+                  </div>
 
-        {/* INTERSPERSED EDITORIAL BANNER (Span 4 cols) */}
-        <section className="my-12 relative w-full rounded-[24px] overflow-hidden shadow-md">
-          <div className="relative min-h-[340px] flex items-center px-6 sm:px-14 py-12">
-            {/* Background image */}
-            <img
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCk4tS-sVgHddlAqH2E1PHbMkHSLRAlVV15lllVHVi-02bgB3R3HkmBn9Z6_MMH7qN5XxCmxZQ9l85LXNQ7avbbSKRVG_p06a6p1iq0xbe26nFmknb2BPIRSz6KRGYsvxVhc6Qi7tG3kLzmstUz3cmKCmPyFpdDt0s80BP6IMN5fiYfrO4HbZXKiJQvOHOBsD-E6YfbtioIHY8Mdl12isI0fmxY4bYS7AQJcBcw-ko"
-              alt="Editorial lookbook"
-              className="absolute inset-0 w-full h-full object-cover object-center"
-            />
-            {/* Dark warm editorial gradient overlay */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#392e25]/95 via-[#392e25]/80 to-transparent"></div>
+                  <h2 className="font-display-lg text-2xl sm:text-4xl text-white tracking-tight leading-tight font-bold">
+                    Áo khoác, quần jean và giày 2hand giá từ 100K
+                  </h2>
 
-            <div className="relative z-10 max-w-xl text-[#ffeee1] space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#974226]/85 backdrop-blur-md text-white text-[12px] font-semibold tracking-wider uppercase">
-                <span className="w-2 h-2 rounded-full bg-[#dae9b5] animate-ping"></span>
-                Đồ si tuyển mỗi tuần
+                  <p className="font-body-md text-[#ffeee1]/90 text-sm sm:text-base leading-relaxed max-w-md">
+                    Mỗi món chỉ có một chiếc, mô tả rõ tình trạng thật. Tiền được sàn giữ đến khi bạn nhận hàng.
+                  </p>
+
+                  <div className="pt-2 flex items-center gap-4 flex-wrap">
+                    <Link
+                      href={isAdmin ? "/admin" : canCreateListing ? "/seller/products/new" : "/profile#orders"}
+                      className="px-6 py-3 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all active:scale-95 shadow-sm inline-flex items-center gap-2"
+                    >
+                      <span>
+                        {isAdmin ? "Admin Dashboard" : canCreateListing ? "Đăng bán đồ của bạn" : "Xem đơn mua & Giữ món"}
+                      </span>
+                      <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                    </Link>
+                    <Link
+                      href="/auctions"
+                      className="px-5 py-3 border border-white/40 hover:bg-white/10 rounded-full font-label-md text-xs font-semibold text-white transition-colors"
+                    >
+                      Xem đấu giá
+                    </Link>
+                  </div>
+                </div>
               </div>
+            </section>
 
-              <h2 className="font-display-lg text-2xl sm:text-4xl text-white tracking-tight leading-tight font-bold">
-                Áo khoác, quần jean và giày 2hand giá từ 100K
-              </h2>
-
-              <p className="font-body-md text-[#ffeee1]/90 text-sm sm:text-base leading-relaxed max-w-md">
-                Mỗi món chỉ có một chiếc, mô tả rõ tình trạng thật. Tiền được sàn giữ đến khi bạn nhận hàng.
-              </p>
-
-              <div className="pt-2 flex items-center gap-4 flex-wrap">
-                <Link
-                  href="/profile#selling"
-                  className="px-6 py-3 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all active:scale-95 shadow-sm inline-flex items-center gap-2"
-                >
-                  <span>Đăng bán đồ của bạn</span>
-                  <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                </Link>
-                <Link
-                  href="/auctions"
-                  className="px-5 py-3 border border-white/40 hover:bg-white/10 rounded-full font-label-md text-xs font-semibold text-white transition-colors"
-                >
-                  Xem đấu giá
-                </Link>
+            {/* PRODUCT GRID: BATCH 2 (Cards 9-12+) */}
+            {secondBatch.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {secondBatch.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    onToggleWishlist={() => toggleWishlist(item)}
+                    onAddToCart={() => handleAddToCart(item)}
+                    inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
+                    cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
+                    isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
+                    onActionClick={() => void handleDropReminder(item)}
+                  />
+                ))}
               </div>
-            </div>
-          </div>
-        </section>
-
-        {/* PRODUCT GRID: BATCH 2 (Cards 9-12+) */}
-        {secondBatch.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {secondBatch.map((item) => (
-              <ProductCard
-                key={item.id}
-                item={item}
-                onToggleWishlist={() => toggleWishlist(item)}
-                onAddToCart={() => handleAddToCart(item)}
-                inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
-                cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
-                onActionClick={handleActionClick}
-              />
-            ))}
-          </div>
+            )}
+          </>
         )}
 
         {/* BOTTOM PAGINATION / LOAD MORE */}
@@ -718,7 +1130,64 @@ export default function ShopPage() {
         onClose={() => setLoginModalOpen(false)}
         actionSource={modalSource}
       />
+
+      {/* FACEBOOK STORY VIEWER */}
+      {activeGroupIndex !== null && storyGroups[activeGroupIndex] && (
+        <FacebookStoryViewer
+          groups={storyGroups}
+          initialGroupIndex={activeGroupIndex}
+          onClose={() => setActiveGroupIndex(null)}
+          onCreateStory={() => {
+            if (!isLoggedIn) {
+              setModalSource("story");
+              setLoginModalOpen(true);
+              return;
+            }
+            setIsCreateStoryOpen(true);
+          }}
+          onStoryUpdated={() => {
+            void loadStories();
+          }}
+          onStoryViewedLocal={handleStoryViewedLocal}
+          onStoryReactedLocal={handleStoryReactedLocal}
+        />
+      )}
+
+      {/* FACEBOOK CREATE & PROMOTE STORY STUDIO */}
+      {isCreateStoryOpen && (
+        <CreateStoryModal
+          initialProductId={promoteProductId}
+          initialAuctionId={promoteAuctionId}
+          onClose={() => {
+            setIsCreateStoryOpen(false);
+            if (promoteProductId || promoteAuctionId) {
+              const nextParams = new URLSearchParams(searchParams.toString());
+              nextParams.delete("promoteProductId");
+              nextParams.delete("promoteAuctionId");
+              const qs = nextParams.toString();
+              router.replace(qs ? `/shop?${qs}` : "/shop");
+            }
+          }}
+          onCreated={() => {
+            void loadStories();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+export default function ShopPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#fff8f5] flex items-center justify-center text-sm text-[#55433d]">
+          Đang tải REWORE Shop...
+        </div>
+      }
+    >
+      <ShopContent />
+    </Suspense>
   );
 }
 
@@ -729,6 +1198,7 @@ function ProductCard({
   onAddToCart,
   inCart,
   cartBusy,
+  isOwnPost = false,
   onActionClick,
 }: {
   item: ShopItem;
@@ -736,7 +1206,8 @@ function ProductCard({
   onAddToCart: () => void;
   inCart: boolean;
   cartBusy: boolean;
-  onActionClick: (type: string) => void;
+  isOwnPost?: boolean;
+  onActionClick: () => void;
 }) {
   const router = useRouter();
   const isSold = item.badge === "sold";
@@ -748,71 +1219,68 @@ function ProductCard({
 
   return (
     <article
-      className={`group flex flex-col cursor-pointer ${isSold ? "opacity-85" : ""}`}
+      className={`group flex flex-col cursor-pointer ${isSold ? "opacity-80" : ""}`}
       onClick={() => router.push(productUrl)}
     >
-      {/* 3/4 Aspect Ratio Card Container */}
-      <div className="relative aspect-[3/4] w-full rounded-[20px] overflow-hidden bg-[#f8e5d6] shadow-sm">
+      {/* 3/4 Portrait Editorial Image Surface */}
+      <div className="relative aspect-[3/4] w-full rounded-[18px] overflow-hidden bg-[#f5ebe1] border border-[#231a11]/[0.07] transition-all duration-300 group-hover:shadow-[0_14px_34px_rgba(35,26,17,0.1)] group-hover:border-[#231a11]/15">
         {item.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={item.imageUrl}
             alt={item.name}
-            className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
-              isSold ? "grayscale-[20%]" : ""
-            }`}
+            className={`w-full h-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 ${isSold ? "grayscale-[25%]" : ""
+              }`}
           />
         ) : (
           /* Fallback image placeholder */
-          <div className="relative aspect-[3/4] w-full h-full rounded-[20px] overflow-hidden bg-[#ede1d2]/50 border border-[#dbc1b9]/30 flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-14 h-14 rounded-full bg-[#feeadc] flex items-center justify-center text-[#88726c] mb-3">
-              <span className="material-symbols-outlined text-2xl">checkroom</span>
+          <div className="relative w-full h-full bg-[#ede1d2]/60 flex flex-col items-center justify-center p-6 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#fff8f5] border border-[#231a11]/10 flex items-center justify-center text-[#88726c] mb-2.5">
+              <span className="material-symbols-outlined text-xl">checkroom</span>
             </div>
-            <span className="font-label-md text-xs text-[#231a11] font-semibold">Chưa có ảnh</span>
-            <span className="font-body-md text-[11px] text-[#88726c] mt-1">
-              Món này chưa có ảnh
-            </span>
+            <span className="text-xs text-[#231a11] font-semibold">Chưa có ảnh</span>
           </div>
         )}
 
-        {/* Status Badges */}
+        {/* Minimal Top-Left Status Badges */}
         {isHeld && (
-          <div className="absolute top-3 left-3 bg-[#b65a3c] text-white px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase shadow-xs">
-            {item.badgeLabel || "HELD (08:24)"}
+          <div className="absolute top-3 left-3 bg-[#b65a3c]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
+            {item.badgeLabel || "ĐANG GIỮ"}
           </div>
         )}
         {isAuction && (
-          <div className="absolute top-3 left-3 bg-[#4a2e63] text-white px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase shadow-xs flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+          <div className="absolute top-3 left-3 bg-[#3b2550]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#dae9b5] animate-pulse" />
             AUCTION
           </div>
         )}
         {isUpcoming && (
-          <div className="absolute top-3 left-3 bg-[#556138] text-white px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase shadow-xs">
-            UPCOMING ({item.dropTime || "18:00"})
+          <div className="absolute top-3 left-3 bg-[#556138]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
+            UPCOMING ({item.dropTime || "Sắp mở"})
           </div>
         )}
         {isSold && (
-          <div className="absolute top-3 left-3 bg-[#655d52] text-white px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase shadow-xs">
+          <div className="absolute top-3 left-3 bg-[#231a11]/75 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
             SOLD
           </div>
         )}
 
-        {/* Frosted Heart Button */}
+        {/* Frosted Wishlist Heart Button */}
         {!isSold && (
           <button
             onClick={(e) => {
               e.stopPropagation();
               onToggleWishlist();
             }}
-            className={`absolute top-3 right-3 w-9 h-9 rounded-full backdrop-blur-md flex items-center justify-center transition-all z-10 shadow-xs ${
-              item.isWishlist
-                ? "bg-white text-[#974226]"
-                : "bg-white/40 hover:bg-white/70 text-[#231a11]"
-            }`}
+            aria-label="Yêu thích"
+            className={`absolute top-3 right-3 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all duration-200 z-10 border ${item.isWishlist
+                ? "bg-white text-[#974226] border-[#974226]/20 shadow-sm scale-105"
+                : "bg-white/75 hover:bg-white text-[#231a11] border-white/50 shadow-xs"
+              }`}
             title="Wishlist"
           >
             <span
-              className="material-symbols-outlined text-lg"
+              className="material-symbols-outlined text-[18px]"
               style={{ fontVariationSettings: item.isWishlist ? "'FILL' 1" : "'FILL' 0" }}
             >
               favorite
@@ -820,88 +1288,112 @@ function ProductCard({
           </button>
         )}
 
-        {/* Price Pill Badge */}
-        <div className="absolute bottom-3 left-3 backdrop-blur-md bg-white/70 px-3 py-1 rounded-full text-[#231a11] shadow-xs">
-          <span className="font-headline-md text-xs sm:text-sm font-bold tracking-tight">
-            {item.priceLabel}
-          </span>
-        </div>
+        {/* Instagram-style Multi-Photo Count Indicator */}
+        {(item.imageCount ?? 0) > 1 && (
+          <div className="tabular-nums absolute bottom-3 right-3 z-10 inline-flex items-center gap-1 rounded-full bg-[#231a11]/68 backdrop-blur-md text-white px-2 py-0.5 text-[10px] font-semibold pointer-events-none group-hover:opacity-0 transition-opacity">
+            <span className="material-symbols-outlined text-[13px]">collections</span>
+            <span>{item.imageCount}</span>
+          </div>
+        )}
 
         {/* Slide-up Action Bar on Hover */}
-        <div className="absolute inset-x-3 bottom-3 translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 z-20">
-          {isAuction ? (
-            <Link
-              href={item.apiId ? `/products/${item.apiId}` : "/auctions"}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full py-2.5 bg-[#4a2e63] text-white rounded-full font-label-md text-xs font-semibold shadow-md hover:bg-[#5e3b7d] transition-all flex items-center justify-center gap-2 active:scale-95"
-            >
-              <span className="material-symbols-outlined text-base">gavel</span>
-              <span>Tham gia Đấu giá</span>
-            </Link>
-          ) : isSold ? (
+        <div className="absolute inset-x-3 bottom-3 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] z-20">
+          {isSold ? (
             <button
               disabled
-              className="w-full py-2.5 bg-[#655d52]/70 text-white rounded-full font-label-md text-xs font-semibold cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-[#231a11]/65 backdrop-blur-md text-white rounded-full text-xs font-semibold cursor-not-allowed flex items-center justify-center"
             >
               <span>Đã bán hết</span>
             </button>
+          ) : isOwnPost ? (
+            <Link
+              href={isAuction ? "/seller/auctions" : item.apiId ? `/seller/products/${item.apiId}/edit` : "/seller/inventory"}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full py-2.5 bg-[#fff8f5]/95 backdrop-blur-md text-[#974226] border border-[#974226]/25 rounded-full text-xs font-semibold shadow-lg hover:bg-[#feeadc] transition-all flex items-center justify-center gap-1.5"
+            >
+              <span className="material-symbols-outlined text-[16px]">{isAuction ? "gavel" : "edit"}</span>
+              <span>{isAuction ? "Quản lý đấu giá" : "Quản lý bài"}</span>
+            </Link>
+          ) : isAuction ? (
+            <Link
+              href={item.apiId ? `/products/${item.apiId}` : "/auctions"}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full py-2.5 bg-[#3b2550]/95 backdrop-blur-md text-white rounded-full text-xs font-semibold shadow-lg hover:bg-[#4e3269] transition-all flex items-center justify-center gap-1.5 active:scale-95"
+            >
+              <span className="material-symbols-outlined text-[16px]">gavel</span>
+              <span>Tham gia Đấu giá</span>
+            </Link>
           ) : isUpcoming ? (
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                onActionClick("reminder");
+                onActionClick();
               }}
-              className="w-full py-2.5 bg-[#556138] text-white rounded-full font-label-md text-xs font-semibold shadow-md hover:bg-[#6d7a4f] transition-all flex items-center justify-center gap-2 active:scale-95"
+              className={`w-full py-2.5 backdrop-blur-md rounded-full text-xs font-semibold shadow-lg transition-all flex items-center justify-center gap-1.5 active:scale-95 ${item.isWishlist
+                  ? "bg-[#e6efd2]/95 text-[#3d4a22] hover:bg-[#dae9b5]"
+                  : "bg-[#556138]/95 text-white hover:bg-[#3f4b25]"
+                }`}
             >
-              <span className="material-symbols-outlined text-base">notifications_active</span>
-              <span>Nhắc nhở mở bán</span>
+              <span
+                className="material-symbols-outlined text-[16px]"
+                style={{ fontVariationSettings: item.isWishlist ? "'FILL' 1" : "'FILL' 0" }}
+              >
+                notifications_active
+              </span>
+              <span>{item.isWishlist ? "Đã đặt nhắc · Đã lưu" : "Nhắc nhở mở bán"}</span>
             </button>
           ) : isHeld ? (
             <button
               disabled
-              className="w-full py-2.5 bg-[#655d52] text-white rounded-full font-label-md text-xs font-semibold shadow-md opacity-90 cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
             >
-              <span className="material-symbols-outlined text-base">lock_clock</span>
-              <span>Đang trong Escrow</span>
+              <span className="material-symbols-outlined text-[16px]">lock_clock</span>
+              <span>Đang được giữ 15p</span>
             </button>
           ) : (
-            <div className="flex items-center gap-2 w-full">
-              <button
-                disabled={cartBusy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (inCart) {
-                    router.push("/cart");
-                  } else {
-                    onAddToCart();
-                  }
-                }}
-                className={`flex-1 py-2.5 rounded-full font-label-md text-xs font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-70 ${
-                  inCart ? "bg-white text-[#556138] hover:bg-[#f2f6e6]" : "bg-[#974226] text-white hover:bg-[#b65a3c]"
+            <button
+              disabled={cartBusy}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (inCart) {
+                  router.push("/cart");
+                } else {
+                  onAddToCart();
+                }
+              }}
+              className={`w-full py-2.5 rounded-full text-xs font-semibold shadow-lg backdrop-blur-md transition-all flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-70 ${inCart
+                  ? "bg-white/95 text-[#3f4b25] border border-[#556138]/25 hover:bg-[#f2f6e6]"
+                  : "bg-[#231a11]/92 text-[#fff8f5] hover:bg-[#974226]"
                 }`}
-              >
-                <span className="material-symbols-outlined text-[17px]">{inCart ? "check" : "shopping_bag"}</span>
-                <span>{cartBusy ? "Đang thêm..." : inCart ? "Đã trong giỏ · Xem giỏ" : "Thêm vào giỏ"}</span>
-              </button>
-            </div>
+            >
+              <span className="material-symbols-outlined text-[16px]">{inCart ? "check" : "shopping_bag"}</span>
+              <span>{cartBusy ? "Đang thêm..." : inCart ? "Trong giỏ · Xem giỏ" : "Thêm vào giỏ"}</span>
+            </button>
           )}
         </div>
       </div>
 
-      {/* Details Under Image */}
-      <div className="mt-3 space-y-1">
-        <Link href={productUrl}>
-          <h3 className="font-headline-md text-sm sm:text-base text-[#231a11] truncate group-hover:text-[#974226] transition-colors font-semibold">
+      {/* Editorial Product Typography Below Image */}
+      <div className="pt-3 px-0.5 space-y-1">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#655d52]">
+          <span className="truncate">{item.meta}</span>
+          <span className="inline-flex items-center gap-1 shrink-0 font-medium">
+            <span className="w-3.5 h-3.5 rounded-full bg-[#ede1d2] flex items-center justify-center text-[8px] font-bold text-[#231a11]">
+              {item.shopInitial}
+            </span>
+            <span className="max-w-[96px] truncate">{item.shop}</span>
+          </span>
+        </div>
+
+        <Link href={productUrl} className="block">
+          <h3 className="text-[14.5px] leading-snug text-[#231a11] truncate group-hover:text-[#974226] transition-colors font-semibold">
             {item.name}
           </h3>
         </Link>
-        <p className="font-label-sm text-xs text-[#55433d]">{item.meta}</p>
-        <div className="flex items-center gap-2 pt-0.5">
-          <span className="w-4 h-4 rounded-full bg-[#ede1d2] flex items-center justify-center text-[9px] font-bold text-[#201b12]">
-            {item.shopInitial}
-          </span>
-          <span className="font-label-sm text-[12px] text-[#655d52]">{item.shop}</span>
-        </div>
+
+        <p className="tabular-nums text-[15px] font-bold text-[#231a11] pt-0.5">
+          {item.priceLabel}
+        </p>
       </div>
     </article>
   );

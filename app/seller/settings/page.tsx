@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiError, sellerApi, type SellerShopProfile, type UpdateSellerShopPayload } from "../../lib/api";
 import { useSellerShop } from "../../components/seller/SellerShopProvider";
+import SellerPlanCard from "../../components/seller/SellerPlanCard";
 
 type FormState = {
   shopName: string;
@@ -31,8 +32,8 @@ export default function SellerSettingsPage() {
   const { profile, loading } = useSellerShop();
 
   return (
-    <div className="max-w-2xl mx-auto py-8">
-      <div className="flex items-center gap-2 text-[13px] text-[#88726c] mb-6">
+    <div className="max-w-2xl mx-auto py-8 space-y-6">
+      <div className="flex items-center gap-2 text-[13px] text-[#88726c]">
         <Link href="/seller/dashboard" className="hover:text-[#974226] font-medium">
           Dashboard
         </Link>
@@ -40,7 +41,9 @@ export default function SellerSettingsPage() {
         <span className="text-[#231a11] font-semibold">Store Settings</span>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#dbc1b9]/30 p-8 shadow-sm">
+      <SellerPlanCard />
+
+      <div className="bg-white rounded-2xl border border-[#231a11]/[0.08] p-6 sm:p-8 shadow-[0_8px_28px_rgba(35,26,17,0.04)]">
         <h1 className="text-2xl font-bold text-[#231a11] mb-2" style={{ fontFamily: "'Playfair Display', serif" }}>
           Store Settings
         </h1>

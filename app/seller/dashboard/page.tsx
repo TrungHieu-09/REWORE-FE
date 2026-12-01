@@ -123,17 +123,17 @@ export default function SellerDashboard() {
             <span className="material-symbols-outlined text-[30px] text-[#974226]">hourglass_empty</span>
           </div>
           <h1 className="font-[family-name:var(--font-playfair)] text-[32px] font-semibold text-[#231a11] mb-3">
-            Bắt đầu bán hàng
+            Tài khoản chưa có quyền Seller
           </h1>
           <p className="text-[15px] text-[#55433d] leading-relaxed mb-7">
-            Ai cũng có thể bán trên REWORE. Đăng sản phẩm đầu tiên để tự động mở shop của bạn (cần đủ điểm uy tín).
+            Hiện tài khoản của bạn chưa được kích hoạt quyền mở shop trên REWORE. Vui lòng liên hệ Admin để được tạo hoặc cấp quyền Seller.
           </p>
           <Link
-            href="/seller/products/new"
+            href="/profile"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-[#974226] px-6 py-3 text-[13px] font-semibold text-white hover:bg-[#b65a3c] transition-colors"
           >
-            <span className="material-symbols-outlined text-[18px]">verified_user</span>
-            Đăng sản phẩm đầu tiên
+            <span className="material-symbols-outlined text-[18px]">person</span>
+            Về trang cá nhân
           </Link>
         </div>
       ) : (
