@@ -8,6 +8,7 @@ import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 const navItems = [
   { icon: "dashboard", label: "Dashboard", href: "/seller/dashboard" },
+  { icon: "badge", label: "Hồ sơ shop", href: "/seller/profile" },
   { icon: "shopping_bag", label: "Orders", href: "/seller/orders", key: "orders" },
   { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },

@@ -425,11 +425,11 @@ export default function Navbar() {
 
                       {!isBuyerRole && (
                         <Link
-                          href="/profile"
+                          href={isSellerRole ? "/seller/profile" : "/profile"}
                           className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#55433d] hover:bg-[#fff8f5] border-t border-[#dbc1b9]/15 mt-1"
                         >
-                          <span className="material-symbols-outlined text-[18px]">manage_accounts</span>
-                          Hồ sơ tài khoản
+                          <span className="material-symbols-outlined text-[18px]">{isSellerRole ? "badge" : "manage_accounts"}</span>
+                          {isSellerRole ? "Hồ sơ shop" : "Hồ sơ tài khoản"}
                         </Link>
                       )}
 
@@ -527,6 +527,13 @@ export default function Navbar() {
                       className="block text-sm font-semibold py-1.5 text-[#974226]"
                     >
                       Seller Dashboard
+                    </Link>
+                    <Link
+                      href="/seller/profile"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Hồ sơ shop
                     </Link>
                     <Link
                       href="/seller/products/new"

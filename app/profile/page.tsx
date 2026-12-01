@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import ProfileHeader from "./_components/ProfileHeader";
 import ProfileTabNav, { ProfileTab } from "./_components/ProfileSidebar";
@@ -14,6 +15,7 @@ import TabMyReports from "./_components/TabMyReports";
 import TabSelling from "./_components/TabSelling";
 
 export default function ProfilePage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<ProfileTab>(() =>
     typeof window !== "undefined" && window.location.hash === "#settings"
       ? "settings"
@@ -28,7 +30,12 @@ export default function ProfilePage() {
       : "overview"
   );
 
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+
+  // Tài khoản seller có hồ sơ shop riêng, không dùng trang cá nhân của người mua.
+  useEffect(() => {
+    if (!isLoading && user?.role === "SELLER") router.replace("/seller/profile");
+  }, [isLoading, user?.role, router]);
 
   // Bấm "Edit Profile" khi đang ở trang này thì chuyển sang tab tương ứng với #hash.
   useEffect(() => {

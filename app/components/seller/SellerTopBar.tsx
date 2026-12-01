@@ -57,7 +57,7 @@ export default function SellerTopBar() {
 
         {/* Account */}
         <Link
-          href="/profile"
+          href="/seller/profile"
           className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full hover:bg-[#f2dfd1]/50 transition-all"
         >
           <div className="w-8 h-8 rounded-full bg-[#ffdbd0] border border-[#dbc1b9] flex items-center justify-center text-[#974226] font-bold text-xs">

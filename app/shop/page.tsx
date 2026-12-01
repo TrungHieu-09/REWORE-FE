@@ -624,13 +624,13 @@ function ShopContent() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
             {/* Feed vs Grid View Toggle */}
-            <div className="inline-flex items-center rounded-full bg-[#f8e5d6]/80 border border-[#231a11]/[0.08] p-0.5">
+            <div className="inline-flex h-10 items-center rounded-full bg-[#f8e5d6]/80 border border-[#231a11]/[0.08] p-0.5">
               <button
                 type="button"
                 onClick={() => setViewMode("feed")}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "feed"
+                className={`inline-flex h-full items-center gap-1 px-3.5 rounded-full text-xs font-semibold transition-all ${viewMode === "feed"
                     ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
                     : "text-[#55433d] hover:text-[#231a11]"
                   }`}
@@ -642,7 +642,7 @@ function ShopContent() {
               <button
                 type="button"
                 onClick={() => setViewMode("grid")}
-                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${viewMode === "grid"
+                className={`inline-flex h-full items-center gap-1 px-3.5 rounded-full text-xs font-semibold transition-all ${viewMode === "grid"
                     ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
                     : "text-[#55433d] hover:text-[#231a11]"
                   }`}
@@ -656,21 +656,12 @@ function ShopContent() {
             {canCreateListing && (
               <Link
                 href="/seller/products/new"
-                className="px-4 py-2 bg-[#974226] hover:bg-[#7a3320] text-white rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs"
+                className="h-10 px-5 bg-[#974226] hover:bg-[#7a3320] text-white rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5 shadow-xs"
               >
                 <span className="material-symbols-outlined text-[15px]">add_a_photo</span>
                 <span>Đăng bài mới</span>
               </Link>
             )}
-
-            <Link
-              href="/auctions"
-              className="px-4 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[15px]">gavel</span>
-              <span>Live Auctions</span>
-              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-            </Link>
 
             <div className="flex items-center gap-2">
               <label
@@ -684,7 +675,7 @@ function ShopContent() {
                   id="sort-select"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-9 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
+                  className="appearance-none h-10 bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold pl-4 pr-9 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
                 >
                   <option value="newest">Mới đăng</option>
                   <option value="low-to-high">Giá: thấp đến cao</option>
