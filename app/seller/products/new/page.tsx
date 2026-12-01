@@ -108,7 +108,6 @@ export default function NewSellerProductPage() {
   const validate = () => {
     const nextErrors: FieldErrors = {};
     if (form.title.trim().length < 3) nextErrors.title = "Tên sản phẩm tối thiểu 3 ký tự.";
-    if (form.description.trim().length < 10) nextErrors.description = "Mô tả tối thiểu 10 ký tự.";
     if (parsePrice(form.price) <= 0) nextErrors.price = "Giá phải là số dương.";
     if (!form.category.trim()) nextErrors.category = "Chọn loại đồ.";
     if (!form.condition) nextErrors.condition = "Chọn tình trạng sản phẩm.";

@@ -400,17 +400,36 @@ export type OrderPaymentInfo = PaymentInfo & {
 
 export type WalletTransaction = {
   id: string;
-  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND";
+  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND" | "WITHDRAWAL" | "WITHDRAWAL_REFUND";
+  refId?: string | null;
   amount: number;
   balanceAfter: number;
   note: string | null;
   createdAt: string;
 };
 
+export type WalletWithdrawal = {
+  id: string;
+  amount: number;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  status: "PENDING" | "COMPLETED" | "REJECTED";
+  note: string | null;
+  createdAt: string;
+};
+
+export type AdminWithdrawal = WalletWithdrawal & {
+  user: { id: string; name: string; email: string; sellerProfile?: { shopName: string } | null };
+};
+
 export type WalletInfo = {
   balance: number;
   feePercent: number;
   minTopup: number;
+  minWithdraw: number;
+  withdrawBank: { configured: boolean; bankName: string; accountNumber: string; accountName: string };
+  withdrawals: WalletWithdrawal[];
   transactions: WalletTransaction[];
   topup: {
     configured: boolean;
@@ -945,6 +964,12 @@ export const walletApi = {
   get: (amount?: number) =>
     apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
   balance: () => apiRequest<ApiItemResponse<{ balance: number }>>("/api/wallet/balance", { auth: true }),
+  withdraw: (amount: number) =>
+    apiRequest<ApiItemResponse<WalletWithdrawal> & { message: string }>("/api/wallet/withdrawals", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ amount }),
+    }),
 };
 
 export const ordersApi = {
@@ -1235,6 +1260,21 @@ export const adminApi = {
     }),
   rejectSubscriptionRequest: (id: string, reason: string) =>
     apiRequest<{ success: true; message: string }>(`/api/admin/subscription-requests/${id}/reject`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify({ reason }),
+    }),
+  creditWallet: (payload: { email: string; amount: number; note: string }) =>
+    apiRequest<{ success: true; message: string; data: { balance: number } }>("/api/admin/wallets/credit", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+  withdrawals: () => apiRequest<ApiItemResponse<AdminWithdrawal[]>>("/api/admin/withdrawals", { auth: true }),
+  completeWithdrawal: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/complete`, { method: "PATCH", auth: true }),
+  rejectWithdrawal: (id: string, reason: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/reject`, {
       method: "PATCH",
       auth: true,
       body: JSON.stringify({ reason }),

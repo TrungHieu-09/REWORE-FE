@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CATEGORY_OPTIONS, categoryLabel } from "../../lib/categories";
 import { apiAssetUrl, productsApi, sellerDisplayName, type Product } from "../../lib/api";
 
@@ -8,18 +9,28 @@ const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN", { style: "curren
 
 type Sort = "newest" | "price_asc" | "price_desc" | "popular";
 
-export default function SellerBrowsePage() {
+function SellerBrowseContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // Từ khoá lấy từ URL (?q=) để thanh tìm kiếm trên đầu trang và ô tìm trong trang dùng chung.
+  const query = searchParams.get("q") ?? "";
   const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState(query);
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
   const [selected, setSelected] = useState<Product | null>(null);
   const [imgIndex, setImgIndex] = useState(0);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSearch(query);
+  }, [query]);
+
+  useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true);
     productsApi
       .list({ limit: 48, status: "ACTIVE", sortBy: sort, search: query || undefined, category: category || undefined })
       .then((res) => !cancelled && setItems(res.data))
@@ -45,17 +56,17 @@ export default function SellerBrowsePage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          setLoading(true);
-          setQuery(search.trim());
+          const q = search.trim();
+          router.push(q ? `/seller/browse?q=${encodeURIComponent(q)}` : "/seller/browse");
         }}
         className="flex flex-wrap gap-3 items-center"
       >
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm món đồ..." className="flex-1 min-w-[220px] px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm focus:outline-none focus:border-[#974226]" />
-        <select value={category} onChange={(e) => { setLoading(true); setCategory(e.target.value); }} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
+        <select value={category} onChange={(e) => setCategory(e.target.value)} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
           <option value="">Tất cả danh mục</option>
           {CATEGORY_OPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
-        <select value={sort} onChange={(e) => { setLoading(true); setSort(e.target.value as Sort); }} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
+        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 bg-white text-sm">
           <option value="newest">Mới nhất</option>
           <option value="price_asc">Giá tăng dần</option>
           <option value="price_desc">Giá giảm dần</option>
@@ -122,3 +133,12 @@ export default function SellerBrowsePage() {
     </div>
   );
 }
+
+export default function SellerBrowsePage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-[#88726c]">Đang tải...</p>}>
+      <SellerBrowseContent />
+    </Suspense>
+  );
+}
+

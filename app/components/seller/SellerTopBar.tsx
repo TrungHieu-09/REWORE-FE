@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useUnreadMessages } from "../../hooks/useUnreadMessages";
@@ -11,6 +12,18 @@ export default function SellerTopBar() {
   const { isLoggedIn, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const showSearch = pathname?.startsWith("/seller/browse") ?? false;
+  const urlQuery = searchParams.get("q") ?? "";
+  const [searchText, setSearchText] = useState(urlQuery);
+
+  // Giữ ô tìm kiếm khớp với từ khoá đang tìm trên trang Xem hàng.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSearchText(urlQuery);
+  }, [urlQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -27,17 +40,30 @@ export default function SellerTopBar() {
 
   return (
     <header className="sticky top-0 z-40 bg-[#fff8f5] border-b border-[#dbc1b9]/30 flex justify-between items-center h-16 px-6">
-      {/* Left: Search */}
-      <div className="relative w-96">
-        <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#88726c] text-[20px]">
-          search
-        </span>
-        <input
-          type="text"
-          placeholder="Search orders, listings, buyers..."
-          className="w-full pl-10 pr-4 py-2 bg-white rounded-full border border-[#dbc1b9]/50 text-[14px] placeholder:text-[#88726c] text-[#231a11] focus:outline-none focus:ring-1 focus:ring-[#231a11] focus:border-[#231a11] transition-all shadow-sm"
-        />
-      </div>
+      {/* Left: Search (chỉ hiện ở tab Xem hàng) */}
+      {showSearch ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = searchText.trim();
+            router.push(q ? `/seller/browse?q=${encodeURIComponent(q)}` : "/seller/browse");
+          }}
+          className="relative w-96"
+        >
+          <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#88726c] text-[20px]">
+            search
+          </span>
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Tìm món đồ trên sàn..."
+            className="w-full pl-10 pr-4 py-2 bg-white rounded-full border border-[#dbc1b9]/50 text-[14px] placeholder:text-[#88726c] text-[#231a11] focus:outline-none focus:ring-1 focus:ring-[#231a11] focus:border-[#231a11] transition-all shadow-sm"
+          />
+        </form>
+      ) : (
+        <div />
+      )}
 
       {/* Right: Actions */}
       <div className="flex items-center gap-3">

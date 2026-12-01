@@ -57,6 +57,19 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
     walletApi.get().then((res) => { setFeeRate(res.data.feePercent); setWalletBalance(res.data.balance); }).catch(() => undefined);
   }, []);
 
+  // Số dư ví tự cập nhật khi vừa nạp tiền xong hoặc khi quay lại tab trình duyệt.
+  useEffect(() => {
+    const refresh = () => {
+      walletApi.get().then((res) => setWalletBalance(res.data.balance)).catch(() => undefined);
+    };
+    window.addEventListener("rewore:wallet-changed", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("rewore:wallet-changed", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
   useEffect(() => {
     imagesRef.current = images;
   }, [images]);
@@ -94,7 +107,6 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
   const validate = () => {
     const next: typeof errors = {};
     if (form.title.trim().length < 3) next.title = "Tên món đồ tối thiểu 3 ký tự.";
-    if (form.description.trim().length < 10) next.description = "Mô tả tối thiểu 10 ký tự. Ghi rõ tình trạng thật và lỗi nếu có.";
     if (Number(digits(form.price)) <= 0) next.price = "Nhập giá bán lớn hơn 0.";
     if (!form.category) next.category = "Chọn loại đồ.";
     if (!form.condition) next.condition = "Chọn tình trạng.";
