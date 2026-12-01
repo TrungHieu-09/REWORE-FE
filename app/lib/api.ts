@@ -1124,40 +1124,6 @@ export type SellerSubscriptionData = {
   pendingPaymentInstruction?: SellerPaymentInstruction | null;
 };
 
-export const sellerSubscriptionApi = {
-  get: () =>
-    apiRequest<{ success: true; data: SellerSubscriptionData; history?: SellerSubscriptionHistoryRow[] }>(
-      "/api/seller/subscription",
-      { auth: true }
-    ),
-  createRequest: (durationMonths: number) =>
-    apiRequest<{
-      success: true;
-      data: SellerSubscriptionHistoryRow;
-      paymentInstruction: SellerPaymentInstruction;
-    }>("/api/seller/subscription-requests", {
-      method: "POST",
-      auth: true,
-      body: JSON.stringify({ durationMonths }),
-    }),
-  verifyPayment: (id: string) =>
-    apiRequest<{
-      success: true;
-      message: string;
-      verified?: boolean;
-      alreadyActivated?: boolean;
-      activated?: boolean;
-      subscriptionExpiresAt?: string | null;
-    }>(`/api/seller/subscription-requests/${id}/confirm-payment`, {
-      method: "POST",
-      auth: true,
-    }),
-  cancelPlan: () =>
-    apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
-      method: "POST",
-      auth: true,
-    }),
-};
 
 export const adminApi = {
   sellerApplications: (query?: AdminApplicationQuery) =>
@@ -1171,11 +1137,6 @@ export const adminApi = {
   sellerApplication: (id: string) =>
     apiRequest<ApiItemResponse<SellerApplication>>(
       `/api/admin/sellers/${id}`,
-      { auth: true }
-    ),
-  subscriptionRequests: (query?: PageQuery & { status?: "ALL" | "PENDING" | "APPROVED" | "REJECTED" }) =>
-    apiRequest<ApiListResponse<AdminSubscriptionRequest>>(
-      `/api/admin/subscription-requests${toQueryString(query)}`,
       { auth: true }
     ),
   createUser: (payload: CreateUserPayload) =>

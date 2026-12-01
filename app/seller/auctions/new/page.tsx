@@ -52,7 +52,6 @@ export default function NewSellerAuctionPage() {
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
-  const isPremiumPlan = user?.sellerSubscriptionPlan === "PREMIUM";
   const selectableProducts = useMemo(
     () => products.filter((product) => product.status === "ACTIVE" && product.availabilityStatus === "available"),
     [products]
@@ -167,15 +166,6 @@ export default function NewSellerAuctionPage() {
                   {message && <p className="seller-listing-error">{message}</p>}
                 </div>
               </header>
-
-              {!isPremiumPlan && (
-                <div className="mb-4 rounded-2xl border border-[#f3cca0] bg-[#fff2de] px-5 py-4 text-sm text-[#7b4a10] flex flex-wrap items-center justify-between gap-3">
-                  <span>Shop đang ở gói <strong>FREE</strong> nên chưa thể mở đấu giá. Vui lòng nâng cấp <strong>PREMIUM</strong> trong Cài đặt &amp; Gói trước khi tạo.</span>
-                  <Link href="/seller/settings" className="font-semibold text-[#974226] hover:underline">
-                    Nâng cấp Premium →
-                  </Link>
-                </div>
-              )}
 
               <section className="seller-create-panel">
                 <div className="seller-create-section-head">

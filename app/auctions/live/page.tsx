@@ -237,7 +237,7 @@ function LiveAuctionContent() {
           <div className="la-thumbs">
             {thumbnails.map((src, i) => (
               <button
-                key={src}
+                key={`${src}-${i}`}
                 className={`la-thumb${activeThumb === i ? " active" : ""}`}
                 onClick={() => setActiveThumb(i)}
               >
@@ -298,8 +298,8 @@ function LiveAuctionContent() {
           </div>
 
           <div className="la-quick-bids">
-            {[minIncrement, minIncrement * 2, minIncrement * 5].map((inc) => (
-              <button key={inc} className="la-quick-btn" onClick={() => quickBid(inc)} disabled={!auction}>
+            {[minIncrement, minIncrement * 2, minIncrement * 5].map((inc, index) => (
+              <button key={`${inc}-${index}`} className="la-quick-btn" onClick={() => quickBid(inc)} disabled={!auction}>
                 + {fmt(inc)}
               </button>
             ))}

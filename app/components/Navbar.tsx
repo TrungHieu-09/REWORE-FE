@@ -316,8 +316,6 @@ export default function Navbar() {
                             className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                               isAdmin
                                 ? "bg-[#231a11] text-white"
-                                : isSellerRole && user?.sellerSubscriptionPlan === "PREMIUM"
-                                ? "bg-[#974226] text-white"
                                 : isSellerRole
                                 ? "bg-[#feeadc] text-[#974226]"
                                 : "bg-[#e6efd2] text-[#3d4a22]"
@@ -326,9 +324,7 @@ export default function Navbar() {
                             {isAdmin
                               ? "ADMIN"
                               : isSellerRole
-                              ? user?.sellerSubscriptionPlan === "PREMIUM"
-                                ? "SELLER PRO"
-                                : "SELLER"
+                              ? "SELLER"
                               : "USER"}
                           </span>
                         </div>

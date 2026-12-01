@@ -71,7 +71,7 @@ export default function VerifyOtpPage() {
     setResending(true);
     try {
       const res = await resendOtp(cleanEmail);
-      setMessage(res.message || "OTP resent.");
+      setMessage(res.message || "Đã gửi lại mã. Hãy kiểm tra email của bạn.");
       setCooldown(60);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -199,7 +199,7 @@ export default function VerifyOtpPage() {
               disabled={resending || cooldown > 0 || !email}
               onClick={handleResend}
             >
-              {cooldown > 0 ? `Resend in ${cooldown}s` : resending ? "Resending..." : "Resend OTP"}
+              {cooldown > 0 ? `Gửi lại mã sau ${cooldown} giây` : resending ? "Đang gửi..." : "Gửi lại mã"}
             </button>
           </p>
           <p className="auth-signup-link">

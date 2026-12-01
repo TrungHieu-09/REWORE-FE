@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { categoryLabel } from "@/app/lib/categories";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Navbar from "../components/Navbar";
@@ -83,12 +84,16 @@ function formatVnd(amount: number) {
   }).format(amount);
 }
 
+const CONDITION_LABELS: Record<ApiProduct["condition"], string> = {
+  NEW: "Mới, còn tag",
+  LIKE_NEW: "Như mới",
+  GOOD: "Còn tốt",
+  FAIR: "Đã dùng nhiều",
+  POOR: "Cũ, có lỗi",
+};
+
 function conditionLabel(condition: ApiProduct["condition"]) {
-  return condition
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+  return CONDITION_LABELS[condition] ?? condition;
 }
 
 function mapApiProductToShopItem(
@@ -163,7 +168,7 @@ function ShopContent() {
   const [selectedStyle, setSelectedStyle] = useState<string>("");
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("newest");
-  const [viewMode, setViewMode] = useState<"feed" | "grid">("feed");
+  const [viewMode, setViewMode] = useState<"feed" | "grid">("grid");
 
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
 
@@ -198,7 +203,7 @@ function ShopContent() {
       });
       if (res?.data) setStoryGroups(res.data);
     } catch {
-      // keep existing stories on transient error
+      // giữ nguyên danh sách tin cũ khi lỗi tạm thời
     } finally {
       setStoriesLoading(false);
     }
@@ -501,7 +506,7 @@ function ShopContent() {
 
     if (selectedCondition) {
       result = result.filter((i) =>
-        i.condition.toLowerCase().includes(selectedCondition.toLowerCase())
+        i.condition === selectedCondition
       );
     }
 
@@ -709,7 +714,7 @@ function ShopContent() {
                         : "bg-white/90 border border-[#231a11]/10 hover:border-[#974226]/50 text-[#55433d] hover:text-[#231a11]"
                       }`}
                   >
-                    {cat}
+                    {cat === "All" ? "Tất cả" : categoryLabel(cat)}
                   </button>
                 );
               })}
@@ -747,12 +752,12 @@ function ShopContent() {
                       : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
                     }`}
                 >
-                  <span>{selectedCondition ? `Cond: ${selectedCondition}` : "Condition"}</span>
+                  <span>{selectedCondition || "Tình trạng"}</span>
                   <span className="material-symbols-outlined text-[16px]">expand_more</span>
                 </button>
                 {openDropdown === "cond" && (
                   <div className="absolute left-0 top-full mt-1.5 w-44 bg-white border border-[#231a11]/10 rounded-xl shadow-[0_12px_32px_rgba(35,26,17,0.12)] p-1.5 z-50 space-y-0.5">
-                    {["New", "Like New", "Excellent", "Very Good", "Good"].map((cnd) => (
+                    {Object.values(CONDITION_LABELS).map((cnd) => (
                       <button
                         key={cnd}
                         onClick={() => {
@@ -778,7 +783,7 @@ function ShopContent() {
                       : "bg-white border-[#231a11]/12 text-[#231a11] hover:border-[#231a11]/30"
                     }`}
                 >
-                  <span>{selectedPriceRange ? "Price filtered" : "Price"}</span>
+                  <span>{selectedPriceRange ? "Đã lọc giá" : "Giá"}</span>
                   <span className="material-symbols-outlined text-[16px]">expand_more</span>
                 </button>
                 {openDropdown === "price" && (
@@ -805,8 +810,8 @@ function ShopContent() {
                 )}
               </div>
 
-              {/* Style Dropdown */}
-              <div className="relative">
+              {/* Style Dropdown (ẩn: mọi món cùng phong cách nên chưa có gì để lọc) */}
+              <div className="relative hidden">
                 <button
                   onClick={() => setOpenDropdown(openDropdown === "style" ? null : "style")}
                   className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors ${selectedStyle
@@ -982,25 +987,32 @@ function ShopContent() {
               ) : (
                 <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
                   <h3 className="text-sm font-bold text-[#231a11]">
-                    Không gian Người mua (User)
+                    Có đồ muốn bán?
                   </h3>
                   <p className="text-xs text-[#55433d] leading-relaxed">
-                    Theo dõi đơn mua Escrow, món đang giữ 15 phút, đấu giá và danh sách yêu thích của bạn.
+                    Ai cũng bán được. Đăng món đồ cũ của bạn, admin duyệt rồi món sẽ lên cửa hàng.
                   </p>
                   <div className="flex flex-col gap-2 pt-1">
                     <Link
-                      href="/profile"
+                      href="/profile#selling"
                       className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
                     >
-                      <span className="material-symbols-outlined text-[16px]">person</span>
-                      <span>User Dashboard &amp; Đơn mua</span>
+                      <span className="material-symbols-outlined text-[16px]">add_a_photo</span>
+                      <span>Đăng bán đồ của bạn</span>
+                    </Link>
+                    <Link
+                      href="/profile#orders"
+                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">shopping_bag</span>
+                      <span>Đơn mua của tôi</span>
                     </Link>
                     <Link
                       href="/auctions"
                       className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <span className="material-symbols-outlined text-[16px]">gavel</span>
-                      <span>Phòng đấu giá trực tiếp</span>
+                      <span>Phòng đấu giá</span>
                     </Link>
                   </div>
                 </div>
@@ -1011,7 +1023,7 @@ function ShopContent() {
                   <span className="material-symbols-outlined text-[17px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
                     verified_user
                   </span>
-                  Cam kết Escrow REWORE
+                  Cam kết của REWORE
                 </p>
                 <p>• Tiền được sàn giữ an toàn đến khi bạn xác nhận đã nhận hàng.</p>
                 <p>• Giữ món 15 phút để yên tâm kiểm tra trước khi thanh toán.</p>
@@ -1131,7 +1143,7 @@ function ShopContent() {
         actionSource={modalSource}
       />
 
-      {/* FACEBOOK STORY VIEWER */}
+      {/* XEM TIN */}
       {activeGroupIndex !== null && storyGroups[activeGroupIndex] && (
         <FacebookStoryViewer
           groups={storyGroups}
@@ -1153,7 +1165,7 @@ function ShopContent() {
         />
       )}
 
-      {/* FACEBOOK CREATE & PROMOTE STORY STUDIO */}
+      {/* ĐĂNG TIN / QUẢNG BÁ MÓN */}
       {isCreateStoryOpen && (
         <CreateStoryModal
           initialProductId={promoteProductId}
@@ -1173,6 +1185,7 @@ function ShopContent() {
           }}
         />
       )}
+
     </div>
   );
 }

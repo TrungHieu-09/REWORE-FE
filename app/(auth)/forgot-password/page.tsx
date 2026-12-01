@@ -36,6 +36,8 @@ function ForgotPasswordContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+  const [resending, setResending] = useState(false);
+  const [notice, setNotice] = useState("");
 
   // Countdown timer on Frame 2
   useEffect(() => {
@@ -98,8 +100,17 @@ function ForgotPasswordContent() {
       setOtp("");
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       switchFrame("frame-2");
+      setNotice(`Đã gửi mã 6 số tới ${trimmed}. Bạn có thể gửi lại sau ${RESEND_COOLDOWN_SECONDS} giây.`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not send the code. Please try again.");
+      if (err instanceof ApiError && err.status === 429 && err.retryAfter) {
+        // Mã vừa được gửi cách đây chưa lâu: vào bước nhập mã và đếm ngược phần còn lại.
+        setOtp("");
+        setResendCooldown(err.retryAfter);
+        switchFrame("frame-2");
+        setNotice(`Mã đã được gửi trước đó. Hãy kiểm tra email (kể cả mục Spam). Bạn có thể gửi lại sau ${err.retryAfter} giây.`);
+      } else {
+        setError(err instanceof ApiError ? err.message : "Không thể gửi mã. Vui lòng thử lại.");
+      }
     } finally {
       setLoading(false);
     }
@@ -126,15 +137,20 @@ function ForgotPasswordContent() {
   };
 
   const handleResendCode = async () => {
-    if (resendCooldown > 0 || !email.trim()) return;
+    if (resendCooldown > 0 || resending || !email.trim()) return;
     setError("");
+    setNotice("");
+    setResending(true);
     try {
       await authApi.forgotPassword({ email: email.trim() });
       setOtp("");
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      setNotice(`Đã gửi lại mã. Bạn có thể gửi lại lần nữa sau ${RESEND_COOLDOWN_SECONDS} giây.`);
     } catch (err) {
       if (err instanceof ApiError && err.retryAfter) setResendCooldown(err.retryAfter);
-      setError(err instanceof ApiError ? err.message : "Could not resend the code.");
+      setError(err instanceof ApiError ? err.message : "Không thể gửi lại mã.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -161,7 +177,6 @@ function ForgotPasswordContent() {
     }
   };
 
-  const formattedCooldown = `00:${String(resendCooldown).padStart(2, "0")}`;
 
   return (
     <div className="bg-[#f7efe6] text-[#231a11] min-h-screen flex flex-col font-sans selection:bg-[#f2dfd1] selection:text-[#a5502f]">
@@ -369,22 +384,28 @@ function ForgotPasswordContent() {
                     )}
                   </button>
 
-                  <p className="text-center text-xs text-gray-500">
-                    Didn&apos;t get it?{" "}
-                    {resendCooldown > 0 ? (
-                      <span className="font-medium text-gray-700">
-                        Resend in {formattedCooldown}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleResendCode}
-                        className="font-semibold text-[#a5502f] hover:underline"
-                      >
-                        Resend code
-                      </button>
-                    )}
-                  </p>
+                  {notice && (
+                    <p className="rounded-xl bg-[#f2f6e6] px-4 py-3 text-xs text-[#3d4a22]" role="status">
+                      {notice}
+                    </p>
+                  )}
+
+                  <div className="text-center text-xs text-gray-500 space-y-2">
+                    <p>Chưa nhận được mã?</p>
+                    <button
+                      type="button"
+                      onClick={handleResendCode}
+                      disabled={resendCooldown > 0 || resending}
+                      className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full border border-[#a5502f] text-[#a5502f] font-semibold hover:bg-[#fff1e8] disabled:border-[#dbc1b9] disabled:text-[#88726c] disabled:hover:bg-transparent disabled:cursor-not-allowed transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">schedule_send</span>
+                      {resending
+                        ? "Đang gửi..."
+                        : resendCooldown > 0
+                        ? `Gửi lại mã sau ${resendCooldown} giây`
+                        : "Gửi lại mã"}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-[#e5dacf]/40 text-center">

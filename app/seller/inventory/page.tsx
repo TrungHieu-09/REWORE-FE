@@ -256,7 +256,7 @@ export default function SellerListingsPage() {
                             <Link
                               href={`/shop?promoteProductId=${encodeURIComponent(product.id)}`}
                               className="admin-pill"
-                              title="Quảng bá sản phẩm / Drop này lên Story"
+                              title="Quảng bá món này lên Story"
                             >
                               <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
                               Lên Story

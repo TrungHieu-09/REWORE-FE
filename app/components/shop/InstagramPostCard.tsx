@@ -168,7 +168,7 @@ export default function InstagramPostCard({
 
       {/* 2. Interactive Multi-Photo Portrait Carousel Stage (4:5) */}
       <div
-        className="relative aspect-[4/5] w-full bg-[#f5ebe1] overflow-hidden select-none"
+        className="relative aspect-square w-full bg-[#f5ebe1] overflow-hidden select-none"
         onDoubleClick={handleDoubleClick}
         onTouchStart={(e) => {
           touchStartX.current = e.changedTouches[0]?.clientX ?? null;

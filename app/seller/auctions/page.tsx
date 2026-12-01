@@ -69,7 +69,6 @@ export default function SellerAuctionsPage() {
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
-  const isPremiumPlan = user?.sellerSubscriptionPlan === "PREMIUM";
   const liveCount = useMemo(() => auctions.filter((auction) => auction.status === "LIVE").length, [auctions]);
 
   useEffect(() => {
@@ -128,15 +127,6 @@ export default function SellerAuctionsPage() {
                 Tạo đấu giá
               </Link>
             </header>
-
-            {!isPremiumPlan && (
-              <div className="mb-5 rounded-2xl border border-[#f3cca0] bg-[#fff2de] px-5 py-4 text-sm text-[#7b4a10] flex flex-wrap items-center justify-between gap-3">
-                <span>Tạo phiên đấu giá mới yêu cầu gói <strong>PREMIUM</strong> (gói hiện tại: <strong>FREE</strong>).</span>
-                <Link href="/seller/settings" className="font-semibold text-[#974226] hover:underline">
-                  Nâng cấp trong Cài đặt &amp; Gói →
-                </Link>
-              </div>
-            )}
 
             <section className="seller-listing-stats">
               <article>

@@ -11,6 +11,7 @@ import InstagramMediaUploader, {
   type MediaSlide,
 } from "../../../components/seller/InstagramMediaUploader";
 import { useAuth } from "../../../context/AuthContext";
+import { CATEGORY_OPTIONS } from "@/app/lib/categories";
 import { ApiError, authApi, productsApi, sellerApi, type ProductCondition, type ReputationInfo } from "../../../lib/api";
 import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
@@ -35,17 +36,6 @@ const CONDITIONS: { value: ProductCondition; label: string }[] = [
   { value: "GOOD", label: "Tốt" },
   { value: "FAIR", label: "Khá" },
   { value: "POOR", label: "Cũ" },
-];
-
-const CATEGORIES = [
-  "Jackets",
-  "Shirts",
-  "Dresses",
-  "Denim",
-  "Hoodies",
-  "Bags",
-  "Accessories",
-  "Vintage",
 ];
 
 const emptyForm: ProductForm = {
@@ -120,7 +110,7 @@ export default function NewSellerProductPage() {
     if (form.title.trim().length < 3) nextErrors.title = "Tên sản phẩm tối thiểu 3 ký tự.";
     if (form.description.trim().length < 10) nextErrors.description = "Mô tả tối thiểu 10 ký tự.";
     if (parsePrice(form.price) <= 0) nextErrors.price = "Giá phải là số dương.";
-    if (!form.category.trim()) nextErrors.category = "Chọn hoặc nhập danh mục.";
+    if (!form.category.trim()) nextErrors.category = "Chọn loại đồ.";
     if (!form.condition) nextErrors.condition = "Chọn tình trạng sản phẩm.";
     if (slides.length === 0) nextErrors.productImages = "Nên tải ít nhất 1 ảnh sản phẩm.";
     if (slides.length > MAX_PRODUCT_MEDIA_COUNT) nextErrors.productImages = `Tối đa ${MAX_PRODUCT_MEDIA_COUNT} ảnh.`;
@@ -202,7 +192,7 @@ export default function NewSellerProductPage() {
                 <div>
                   <div className="seller-create-kicker">
                     <span className="material-symbols-outlined">storefront</span>
-                    Seller Listing
+                    Đăng bán
                   </div>
                   <h1>Đăng sản phẩm</h1>
                   <p>Đăng bán ngay một món đồ second-hand hoặc lên lịch Upcoming Drop, ảnh sản phẩm sẽ được gửi bằng multipart/form-data.</p>
@@ -231,7 +221,7 @@ export default function NewSellerProductPage() {
                   <span className="material-symbols-outlined">inventory_2</span>
                   <div>
                     <h2>Thông tin sản phẩm</h2>
-                    <p>Nhập đúng thông tin buyer cần xem trước khi quyết định mua.</p>
+                    <p>Nhập đúng thông tin người mua cần xem trước khi quyết định mua.</p>
                   </div>
                 </div>
 
@@ -241,7 +231,7 @@ export default function NewSellerProductPage() {
                     <input
                       value={form.title}
                       onChange={(event) => updateForm("title", event.target.value)}
-                      placeholder="Ví dụ: Áo blazer linen vintage"
+                      placeholder="Ví dụ: Áo khoác bomber nâu gạch"
                     />
                     {errors.title && <small>{errors.title}</small>}
                   </label>
@@ -275,17 +265,17 @@ export default function NewSellerProductPage() {
 
                   <label className="seller-field">
                     <span>Danh mục</span>
-                    <input
-                      list="seller-category-options"
-                      value={form.category}
-                      onChange={(event) => updateForm("category", event.target.value)}
-                      placeholder="Chọn hoặc nhập danh mục"
-                    />
-                    <datalist id="seller-category-options">
-                      {CATEGORIES.map((category) => (
-                        <option value={category} key={category} />
+                    <select value={form.category} onChange={(event) => updateForm("category", event.target.value)}>
+                      <option value="">Chọn loại đồ</option>
+                      {CATEGORY_OPTIONS.map((option) => (
+                        <option value={option.value} key={option.value}>
+                          {option.label}
+                        </option>
                       ))}
-                    </datalist>
+                      {form.category && !CATEGORY_OPTIONS.some((option) => option.value === form.category) && (
+                        <option value={form.category}>{form.category}</option>
+                      )}
+                    </select>
                     {errors.category && <small>{errors.category}</small>}
                   </label>
 
@@ -307,7 +297,7 @@ export default function NewSellerProductPage() {
 
                   <label className="seller-field">
                     <span>Thương hiệu</span>
-                    <input value={form.brand} onChange={(event) => updateForm("brand", event.target.value)} placeholder="Optional" />
+                    <input value={form.brand} onChange={(event) => updateForm("brand", event.target.value)} placeholder="Không bắt buộc" />
                   </label>
 
                   <label className="seller-field">
@@ -337,11 +327,11 @@ export default function NewSellerProductPage() {
                   </label>
 
                   <label className="seller-field seller-field-wide">
-                    <span>Tags</span>
+                    <span>Thẻ tìm kiếm</span>
                     <input
                       value={form.tags}
                       onChange={(event) => updateForm("tags", event.target.value)}
-                      placeholder="vintage, linen, minimal"
+                      placeholder="đồ si, áo khoác, basic"
                     />
                   </label>
                 </div>

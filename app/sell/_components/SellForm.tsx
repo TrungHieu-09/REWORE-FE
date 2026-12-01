@@ -26,7 +26,7 @@ const CONDITIONS: { value: ProductCondition; label: string; hint: string }[] = [
   { value: "POOR", label: "Cũ, có lỗi", hint: "Ghi rõ lỗi trong mô tả" },
 ];
 
-const MAX_IMAGES = 8;
+const MAX_IMAGES = 10;
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
