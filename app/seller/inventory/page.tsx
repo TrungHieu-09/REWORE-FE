@@ -243,6 +243,16 @@ export default function SellerListingsPage() {
                             <span className="material-symbols-outlined text-[16px]">edit</span>
                             Sửa sản phẩm
                           </Link>
+                          {product.status === "ACTIVE" && (
+                            <Link
+                              href={`/shop?promoteProductId=${encodeURIComponent(product.id)}`}
+                              className="admin-pill"
+                              title="Quảng bá sản phẩm / Drop này lên Story"
+                            >
+                              <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
+                              Lên Story
+                            </Link>
+                          )}
                           <PillButton tone="red" disabled={busyId === product.id} onClick={() => setDeleteTarget(product)}>
                             <span className="material-symbols-outlined text-[16px]">delete</span>
                             Xóa sản phẩm

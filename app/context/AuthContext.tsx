@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useSellerSync } from "@/app/lib/seller-sync";
 import {
   authApi,
   clearPendingOtpEmail,
@@ -129,14 +130,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const resendOtp = async (email: string) => authApi.resendOtp({ email });
 
-  const refreshMe = async () => {
-    if (!getStoredToken()) return null;
-    const res = await authApi.me();
+  const refreshMe = useCallback(async () => {
     const currentToken = getStoredToken();
-    if (currentToken) setStoredAuth(currentToken, res.user);
-    setUser(res.user);
-    return res.user;
-  };
+    if (!currentToken) return null;
+    try {
+      const res = await authApi.me();
+      setStoredAuth(currentToken, res.user);
+      setUser(res.user);
+      return res.user;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  useSellerSync(refreshMe, isLoggedIn);
 
   const logout = async () => {
     try {
@@ -169,6 +176,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+export function hasSellerConsoleAccess(user: AuthUser | User | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === "ADMIN") return true;
+  if (user.sellerStaffAccess?.sellerId) return true;
+  const status = user.sellerStatus ?? (user.role === "SELLER" ? "APPROVED" : "NONE");
+  return user.role === "SELLER" && status === "APPROVED";
+}
+
+export function getEffectiveSellerId(user: AuthUser | User | null | undefined): string {
+  if (!user) return "";
+  return user.sellerStaffAccess?.sellerId || user.id;
 }
 
 export const useAuth = () => useContext(AuthContext);

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { sellerApi, type SellerShopProfile, type SellerStats } from "../../lib/api";
+import { useSellerSync } from "../../lib/seller-sync";
 
 type SellerShopContextValue = {
   profile: SellerShopProfile | null;
@@ -35,8 +36,13 @@ export function SellerShopProvider({ children }: { children: React.ReactNode }) 
   );
 
   useEffect(() => {
-    load();
+    const t = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [load]);
+
+  useSellerSync(load, true);
 
   const refresh = load;
 
