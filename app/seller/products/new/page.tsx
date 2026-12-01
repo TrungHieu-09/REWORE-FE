@@ -7,6 +7,7 @@ import { PillButton } from "../../../components/admin/PillButton";
 import { StatusBadge } from "../../../components/admin/StatusBadge";
 import { useAuth } from "../../../context/AuthContext";
 import { ApiError, authApi, productsApi, sellerApi, type ProductCondition, type ReputationInfo } from "../../../lib/api";
+import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
 type ProductForm = {
   title: string;
@@ -14,6 +15,7 @@ type ProductForm = {
   price: string;
   category: string;
   condition: ProductCondition | "";
+  availabilityStatus: "available" | "upcoming_drop";
   brand: string;
   size: string;
   color: string;
@@ -36,13 +38,13 @@ const CONDITIONS: { value: ProductCondition; label: string }[] = [
 ];
 
 const CATEGORIES = [
-  "Áo",
-  "Quần",
-  "Váy",
-  "Áo khoác",
-  "Giày",
-  "Túi",
-  "Phụ kiện",
+  "Jackets",
+  "Shirts",
+  "Dresses",
+  "Denim",
+  "Hoodies",
+  "Bags",
+  "Accessories",
   "Vintage",
 ];
 
@@ -55,6 +57,7 @@ const emptyForm: ProductForm = {
   price: "",
   category: "",
   condition: "",
+  availabilityStatus: "available",
   brand: "",
   size: "",
   color: "",
@@ -106,6 +109,10 @@ export default function NewSellerProductPage() {
 
 
   const [feeRate, setFeeRate] = useState(5);
+  const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
+  const canManageProducts =
+    (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
+    Boolean(user?.sellerStaffAccess?.permissions.includes("MANAGE_PRODUCTS"));
 
   useEffect(() => {
     authApi
@@ -115,11 +122,12 @@ export default function NewSellerProductPage() {
   }, []);
 
   useEffect(() => {
+    if (!canManageProducts) return;
     sellerApi
       .stats()
       .then((res) => setFeeRate(res.data.platformFees.rate))
       .catch(() => undefined);
-  }, []);
+  }, [canManageProducts]);
 
   useEffect(() => {
     if (user?.role === "ADMIN") router.replace("/admin");
@@ -212,10 +220,12 @@ export default function NewSellerProductPage() {
         brand: form.brand.trim() || undefined,
         size: form.size.trim() || undefined,
         color: form.color.trim() || undefined,
+        availabilityStatus: form.availabilityStatus,
         tags: parseTags(form.tags),
       });
 
       setToast("Đã đăng sản phẩm thành công.");
+      notifySellerDataChanged();
       await refreshMe();
       window.setTimeout(() => router.push("/seller/inventory"), 700);
     } catch (err) {
@@ -234,7 +244,14 @@ export default function NewSellerProductPage() {
     <div className="seller-create-root">
         {toast && <div className="admin-toast">{toast}</div>}
         <main className="seller-create-layout">
-          {(
+          {!isLoading && !canManageProducts ? (
+            <section className="seller-create-locked">
+              <span className="material-symbols-outlined">lock</span>
+              <h1>Seller tools are locked</h1>
+              <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop trước khi đăng sản phẩm.</p>
+              <Link href="/profile">Về trang cá nhân</Link>
+            </section>
+          ) : (
             <form className="seller-create-form" onSubmit={handleSubmit}>
               <header className="seller-create-head">
                 <div>
@@ -243,9 +260,12 @@ export default function NewSellerProductPage() {
                     Seller Listing
                   </div>
                   <h1>Đăng sản phẩm</h1>
-                  <p>Đăng bán ngay một món đồ second-hand, ảnh sản phẩm sẽ được gửi bằng multipart/form-data.</p>
+                  <p>Đăng bán ngay một món đồ second-hand hoặc lên lịch Upcoming Drop, ảnh sản phẩm sẽ được gửi bằng multipart/form-data.</p>
                 </div>
-                <StatusBadge label="ĐĂNG BÁN NGAY" tone="green" />
+                <StatusBadge
+                  label={form.availabilityStatus === "upcoming_drop" ? "UPCOMING DROP" : "ĐĂNG BÁN NGAY"}
+                  tone={form.availabilityStatus === "upcoming_drop" ? "orange" : "green"}
+                />
               </header>
 
               {reputation && (
@@ -355,6 +375,22 @@ export default function NewSellerProductPage() {
                     <input value={form.color} onChange={(event) => updateForm("color", event.target.value)} placeholder="Kem, nâu, đen..." />
                   </label>
 
+                  <label className="seller-field">
+                    <span>Loại mở bán</span>
+                    <select
+                      value={form.availabilityStatus}
+                      onChange={(event) =>
+                        updateForm(
+                          "availabilityStatus",
+                          event.target.value === "upcoming_drop" ? "upcoming_drop" : "available"
+                        )
+                      }
+                    >
+                      <option value="available">Đăng bán ngay (Live Catalog)</option>
+                      <option value="upcoming_drop">Sắp mở bán (Upcoming Drop)</option>
+                    </select>
+                  </label>
+
                   <label className="seller-field seller-field-wide">
                     <span>Tags</span>
                     <input
@@ -410,7 +446,11 @@ export default function NewSellerProductPage() {
                 <Link href="/seller/dashboard">Huỷ</Link>
                 <PillButton type="submit" tone="accent" className="seller-submit-button" disabled={submitting || isLoading}>
                   {submitting && <span className="seller-create-spinner" />}
-                  {submitting ? "Đang đăng..." : "Đăng bán ngay"}
+                  {submitting
+                    ? "Đang đăng..."
+                    : form.availabilityStatus === "upcoming_drop"
+                      ? "Đăng lịch Drop"
+                      : "Đăng bán ngay"}
                 </PillButton>
               </footer>
             </form>

@@ -8,6 +8,7 @@ import { PillButton } from "../../../../components/admin/PillButton";
 import { StatusBadge } from "../../../../components/admin/StatusBadge";
 import { useAuth } from "../../../../context/AuthContext";
 import { ApiError, apiAssetUrl, productsApi, type ProductCondition } from "../../../../lib/api";
+import { notifySellerDataChanged } from "../../../../lib/seller-sync";
 
 type ProductForm = {
   title: string;
@@ -15,6 +16,7 @@ type ProductForm = {
   price: string;
   category: string;
   condition: ProductCondition | "";
+  availabilityStatus: "available" | "upcoming_drop";
   brand: string;
   size: string;
   color: string;
@@ -37,13 +39,13 @@ const CONDITIONS: { value: ProductCondition; label: string }[] = [
 ];
 
 const CATEGORIES = [
-  "Áo",
-  "Quần",
-  "Váy",
-  "Áo khoác",
-  "Giày",
-  "Túi",
-  "Phụ kiện",
+  "Jackets",
+  "Shirts",
+  "Dresses",
+  "Denim",
+  "Hoodies",
+  "Bags",
+  "Accessories",
   "Vintage",
 ];
 
@@ -56,6 +58,7 @@ const emptyForm: ProductForm = {
   price: "",
   category: "",
   condition: "",
+  availabilityStatus: "available",
   brand: "",
   size: "",
   color: "",
@@ -139,9 +142,13 @@ export default function EditSellerProductPage() {
   const [submitError, setSubmitError] = useState("");
   const [toast, setToast] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [currentAvailability, setCurrentAvailability] = useState<string>("available");
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
-  const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
+  const isSeller =
+    (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
+    Boolean(user?.sellerStaffAccess?.permissions.includes("MANAGE_PRODUCTS"));
+  const effectiveSellerId = user?.sellerStaffAccess?.sellerId ?? user?.id;
 
   useEffect(() => {
     if (user?.role === "ADMIN") router.replace("/admin");
@@ -171,18 +178,20 @@ export default function EditSellerProductPage() {
           const product = res.data;
           if (cancelled) return;
 
-          if (product.sellerId !== user.id) {
+          if (product.sellerId !== effectiveSellerId) {
             setLoadError("Bạn không có quyền sửa sản phẩm này.");
             setExistingImages([]);
             return;
           }
 
+          setCurrentAvailability(product.availabilityStatus ?? "available");
           setForm({
             title: product.title ?? "",
             description: product.description ?? "",
             price: formatVndInput(String(product.price ?? "")),
             category: product.category ?? "",
             condition: product.condition ?? "",
+            availabilityStatus: product.availabilityStatus === "upcoming_drop" ? "upcoming_drop" : "available",
             brand: product.brand ?? "",
             size: product.size ?? "",
             color: product.color ?? "",
@@ -202,7 +211,7 @@ export default function EditSellerProductPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isLoading, isSeller, productId, user?.id]);
+  }, [effectiveSellerId, isLoading, isSeller, productId, user?.id]);
 
   const updateForm = (field: keyof ProductForm, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -280,10 +289,14 @@ export default function EditSellerProductPage() {
         brand: form.brand.trim(),
         size: form.size.trim(),
         color: form.color.trim(),
+        ...(!["sold", "held"].includes(currentAvailability)
+          ? { availabilityStatus: form.availabilityStatus }
+          : {}),
         tags: parseTags(form.tags),
       });
 
       setToast("Đã cập nhật sản phẩm.");
+      notifySellerDataChanged();
       window.setTimeout(() => router.push("/seller/inventory"), 700);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -305,8 +318,8 @@ export default function EditSellerProductPage() {
             <section className="seller-create-locked">
               <span className="material-symbols-outlined">lock</span>
               <h1>Seller tools are locked</h1>
-              <p>Bạn cần được duyệt seller trước khi sửa sản phẩm.</p>
-              <Link href="/seller/products/new">Đăng sản phẩm đầu tiên</Link>
+              <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop.</p>
+              <Link href="/profile">Về trang cá nhân</Link>
             </section>
           ) : pageLoading ? (
             <LoadingSkeleton rows={4} />
@@ -418,6 +431,23 @@ export default function EditSellerProductPage() {
                   <label className="seller-field">
                     <span>Màu sắc</span>
                     <input value={form.color} onChange={(event) => updateForm("color", event.target.value)} placeholder="Kem, nâu, đen..." />
+                  </label>
+
+                  <label className="seller-field">
+                    <span>Loại mở bán</span>
+                    <select
+                      value={form.availabilityStatus}
+                      disabled={["sold", "held"].includes(currentAvailability)}
+                      onChange={(event) =>
+                        updateForm(
+                          "availabilityStatus",
+                          event.target.value === "upcoming_drop" ? "upcoming_drop" : "available"
+                        )
+                      }
+                    >
+                      <option value="available">Đăng bán ngay (Live Catalog)</option>
+                      <option value="upcoming_drop">Sắp mở bán (Upcoming Drop)</option>
+                    </select>
                   </label>
 
                   <label className="seller-field seller-field-wide">

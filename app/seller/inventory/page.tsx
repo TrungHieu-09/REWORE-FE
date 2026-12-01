@@ -135,8 +135,8 @@ export default function SellerListingsPage() {
             <section className="seller-create-locked">
               <span className="material-symbols-outlined">lock</span>
               <h1>Seller tools are locked</h1>
-              <p>Bạn chưa có shop. Đăng sản phẩm đầu tiên để mở shop và dùng các công cụ này.</p>
-              <Link href="/seller/products/new">Đăng sản phẩm đầu tiên</Link>
+              <p>Tài khoản của bạn chưa có quyền Seller. Vui lòng liên hệ Admin để được cấp quyền mở shop.</p>
+              <Link href="/profile">Về trang cá nhân</Link>
             </section>
           ) : (
             <div className="seller-listings-page">

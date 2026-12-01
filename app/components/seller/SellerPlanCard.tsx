@@ -38,8 +38,13 @@ export default function SellerPlanCard() {
       const res = await sellerSubscriptionApi.get();
       setSub(res.data);
       setHistory(res.history || []);
+      if (res.data.pendingRequest && res.data.pendingPaymentInstruction) {
+        setActiveRequestId((prev) => prev ?? res.data.pendingRequest!.id);
+        setPaymentInstruction((prev) => prev ?? res.data.pendingPaymentInstruction!);
+      }
+      return res.data;
     } catch {
-      // keep silent if staff lacks owner view
+      return null;
     } finally {
       setLoading(false);
     }
@@ -53,6 +58,26 @@ export default function SellerPlanCard() {
   }, [loadSubscription]);
 
   useSellerSync(loadSubscription, true);
+
+  // Tự động kiểm tra khi VietQR đang mở để đồng bộ ngay nếu webhook vừa kích hoạt gói Premium.
+  useEffect(() => {
+    if (!pickerOpen || !activeRequestId) return;
+    const timer = window.setInterval(async () => {
+      const latest = await loadSubscription();
+      if (latest?.effectivePlan === "PREMIUM" && !latest.pendingRequest) {
+        setPickerOpen(false);
+        setPaymentInstruction(null);
+        setActiveRequestId(null);
+        setFeedback({
+          type: "ok",
+          text: "Hệ thống đã nhận chuyển khoản VietQR và tự động kích hoạt gói Premium!",
+        });
+        await refreshMe();
+        notifySellerDataChanged();
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [activeRequestId, loadSubscription, pickerOpen, refreshMe]);
 
   const handleCopy = (key: string, text: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -86,11 +111,12 @@ export default function SellerPlanCard() {
     setFeedback(null);
     try {
       const res = await sellerSubscriptionApi.verifyPayment(activeRequestId);
+      const activated = Boolean(res.verified || res.alreadyActivated || res.activated);
       setFeedback({
-        type: res.activated ? "ok" : "err",
+        type: activated ? "ok" : "err",
         text: res.message,
       });
-      if (res.activated) {
+      if (activated) {
         setPickerOpen(false);
         setPaymentInstruction(null);
         setActiveRequestId(null);
@@ -129,11 +155,13 @@ export default function SellerPlanCard() {
   };
 
   const isPremium = sub?.effectivePlan === "PREMIUM";
+  const expiresAt = sub?.subscriptionExpiresAt ?? sub?.expiresAt ?? null;
+  const monthlyPrice = sub?.premiumMonthlyPrice ?? sub?.monthlyPriceVnd ?? 75000;
   const pricingOptions = sub?.durationPricing || [
-    { months: 1, amount: 75000, label: "1 tháng" },
-    { months: 3, amount: 225000, label: "3 tháng" },
-    { months: 6, amount: 450000, label: "6 tháng" },
-    { months: 12, amount: 900000, label: "12 tháng" },
+    { months: 1, amount: monthlyPrice, label: "1 tháng" },
+    { months: 3, amount: monthlyPrice * 3, label: "3 tháng" },
+    { months: 6, amount: monthlyPrice * 6, label: "6 tháng" },
+    { months: 12, amount: monthlyPrice * 12, label: "12 tháng" },
   ];
 
   return (
@@ -162,11 +190,11 @@ export default function SellerPlanCard() {
           <p className="text-xs text-[#655d52] mt-1">
             {isPremium
               ? `Không giới hạn đăng sản phẩm & mở đấu giá live đến ${
-                  sub?.expiresAt ? formatDateOnly(sub.expiresAt) : "Unlimited"
+                  expiresAt ? formatDateOnly(expiresAt) : "Unlimited"
                 }.`
               : `Gói FREE cho phép ${sub?.monthlyUsedCount ?? 0}/${
                   sub?.monthlyFreeProductLimit ?? 10
-                } sản phẩm/tháng. Nâng cấp Premium để đăng không giới hạn & mở đấu giá live.`}
+                } sản phẩm/tháng. Quét VietQR thanh toán để hệ thống tự động kích hoạt Premium ngay lập tức.`}
           </p>
         </div>
 

@@ -301,6 +301,8 @@ export type SellerApplication = {
   sellingDescription?: string | null;
   acceptedSellerTerms?: boolean;
   status: SellerApplicationStatus;
+  subscriptionPlan?: "FREE" | "PREMIUM";
+  subscriptionExpiresAt?: string | null;
   rejectionReason: string | null;
   reviewedByAdminId: string | null;
   reviewedAt: string | null;
@@ -447,12 +449,26 @@ export type CreateReportPayload = {
   description?: string;
 };
 
+export type AdminSubscriptionRequest = SellerSubscriptionHistoryRow & {
+  sellerProfileId?: string;
+  reviewedAt?: string | null;
+  sellerProfile?: {
+    id: string;
+    userId: string;
+    shopName: string;
+    subscriptionPlan?: "FREE" | "PREMIUM";
+    subscriptionExpiresAt?: string | null;
+    user?: Pick<User, "id" | "email" | "name" | "phone" | "role"> & { isBanned?: boolean };
+  };
+};
+
 export type ProductListQuery = {
   page?: number;
   limit?: number;
   category?: string;
   condition?: ProductCondition;
   status?: ProductStatus;
+  availabilityStatus?: ProductAvailabilityStatus;
   minPrice?: number;
   maxPrice?: number;
   search?: string;
@@ -510,6 +526,8 @@ export type CreateProductPayload = {
   brand?: string;
   size?: string;
   color?: string;
+  availabilityStatus?: "available" | "upcoming_drop";
+  status?: "ACTIVE" | "INACTIVE";
   tags?: string[];
 };
 
@@ -618,6 +636,10 @@ function productRequestBody(payload: Partial<CreateProductPayload>, forceFormDat
   if (payload.brand !== undefined) formData.append("brand", payload.brand);
   if (payload.size !== undefined) formData.append("size", payload.size);
   if (payload.color !== undefined) formData.append("color", payload.color);
+  if (payload.availabilityStatus !== undefined) {
+    formData.append("availabilityStatus", payload.availabilityStatus);
+  }
+  if (payload.status !== undefined) formData.append("status", payload.status);
   if (payload.tags !== undefined) formData.append("tags", JSON.stringify(payload.tags));
 
   const imageUrls = images.filter((image): image is string => typeof image === "string");
@@ -1041,36 +1063,54 @@ export type SellerSubscriptionHistoryRow = {
   createdAt: string;
 };
 
+export type SellerPaymentInstruction = {
+  qrUrl: string;
+  amount: number;
+  transferContent: string;
+  bankCode: string;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+};
+
 export type SellerSubscriptionData = {
   plan: "FREE" | "PREMIUM";
-  rawPlan: "FREE" | "PREMIUM";
+  rawPlan?: "FREE" | "PREMIUM";
   effectivePlan: "FREE" | "PREMIUM";
+  isEffectivePremium?: boolean;
   isExpired: boolean;
   expiresAt: string | null;
-  active: boolean;
+  subscriptionExpiresAt?: string | null;
+  active?: boolean;
   monthlyFreeProductLimit: number;
   monthlyUsedCount: number;
   monthlyRemaining: number | null;
-  monthlyPriceVnd: number;
-  durationPricing: Array<{
+  monthlyPriceVnd?: number;
+  premiumMonthlyPrice?: number;
+  durationPricing?: Array<{
     months: number;
     amount: number;
     label: string;
   }>;
-  bankAccount: {
+  bankAccount?: {
     bankCode: string;
     bankName: string;
     accountNumber: string;
     accountName: string;
     branch: string;
   };
-  verificationConfigured: boolean;
-  verificationProvider: string | null;
+  autoActivateEnabled?: boolean;
+  verificationConfigured?: boolean;
+  bankVerificationConfigured?: boolean;
+  verificationProvider?: string | null;
+  bankVerificationProvider?: string | null;
+  pendingRequest?: SellerSubscriptionHistoryRow | null;
+  pendingPaymentInstruction?: SellerPaymentInstruction | null;
 };
 
 export const sellerSubscriptionApi = {
   get: () =>
-    apiRequest<{ success: true; data: SellerSubscriptionData; history: SellerSubscriptionHistoryRow[] }>(
+    apiRequest<{ success: true; data: SellerSubscriptionData; history?: SellerSubscriptionHistoryRow[] }>(
       "/api/seller/subscription",
       { auth: true }
     ),
@@ -1078,25 +1118,24 @@ export const sellerSubscriptionApi = {
     apiRequest<{
       success: true;
       data: SellerSubscriptionHistoryRow;
-      paymentInstruction: {
-        qrUrl: string;
-        amount: number;
-        transferContent: string;
-        bankCode: string;
-        bankName: string;
-        accountNumber: string;
-        accountName: string;
-      };
+      paymentInstruction: SellerPaymentInstruction;
     }>("/api/seller/subscription-requests", {
       method: "POST",
       auth: true,
       body: JSON.stringify({ durationMonths }),
     }),
   verifyPayment: (id: string) =>
-    apiRequest<{ success: true; message: string; activated?: boolean }>(
-      `/api/seller/subscription-requests/${id}/verify-payment`,
-      { method: "POST", auth: true }
-    ),
+    apiRequest<{
+      success: true;
+      message: string;
+      verified?: boolean;
+      alreadyActivated?: boolean;
+      activated?: boolean;
+      subscriptionExpiresAt?: string | null;
+    }>(`/api/seller/subscription-requests/${id}/confirm-payment`, {
+      method: "POST",
+      auth: true,
+    }),
   cancelPlan: () =>
     apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
       method: "POST",
@@ -1116,6 +1155,11 @@ export const adminApi = {
   sellerApplication: (id: string) =>
     apiRequest<ApiItemResponse<SellerApplication>>(
       `/api/admin/sellers/${id}`,
+      { auth: true }
+    ),
+  subscriptionRequests: (query?: PageQuery & { status?: "ALL" | "PENDING" | "APPROVED" | "REJECTED" }) =>
+    apiRequest<ApiListResponse<AdminSubscriptionRequest>>(
+      `/api/admin/subscription-requests${toQueryString(query)}`,
       { auth: true }
     ),
   createUser: (payload: CreateUserPayload) =>
