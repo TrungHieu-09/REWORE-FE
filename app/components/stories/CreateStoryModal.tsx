@@ -66,8 +66,9 @@ export default function CreateStoryModal({
   const [caption, setCaption] = useState("");
   const [sublabel, setSublabel] = useState("");
   const [mediaUrl, setMediaUrl] = useState(PRESET_STORY_IMAGES[0]);
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
+  const [filePreviewUrls, setFilePreviewUrls] = useState<string[]>([]);
+  const [activeFilePreviewIndex, setActiveFilePreviewIndex] = useState(0);
   const [themeId, setThemeId] = useState(TEXT_STORY_THEMES[0].id);
   const [ctaText, setCtaText] = useState("");
   const [selectedProductId, setSelectedProductId] = useState(initialProductId || "");
@@ -124,16 +125,18 @@ export default function CreateStoryModal({
 
   useEffect(() => {
     return () => {
-      if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
+      filePreviewUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [filePreviewUrl]);
+  }, [filePreviewUrls]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
-    setUploadedFile(file);
-    setFilePreviewUrl(URL.createObjectURL(file));
+    const picked = Array.from(e.target.files ?? []).slice(0, mode === "PHOTO" ? 5 : 1);
+    if (picked.length === 0) return;
+    filePreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+    setUploadedFiles(picked);
+    setFilePreviewUrls(picked.map((f) => URL.createObjectURL(f)));
+    setActiveFilePreviewIndex(0);
+    e.target.value = "";
   };
 
   const selectedProduct =
@@ -141,19 +144,14 @@ export default function CreateStoryModal({
   const selectedAuction =
     auctions.find((a) => a.id === selectedAuctionId) || null;
   const activeTheme = getTextTheme(themeId);
+  const currentFilePreview = filePreviewUrls[activeFilePreviewIndex] || filePreviewUrls[0] || null;
 
   const previewMedia =
     mode === "DROP_PROMO"
-      ? uploadedFile && filePreviewUrl
-        ? filePreviewUrl
-        : selectedProduct?.images?.[0] || mediaUrl
+      ? currentFilePreview || selectedProduct?.images?.[0] || mediaUrl
       : mode === "AUCTION_PROMO"
-      ? uploadedFile && filePreviewUrl
-        ? filePreviewUrl
-        : selectedAuction?.product?.images?.[0] || mediaUrl
-      : uploadedFile && filePreviewUrl
-      ? filePreviewUrl
-      : mediaUrl;
+      ? currentFilePreview || selectedAuction?.product?.images?.[0] || mediaUrl
+      : currentFilePreview || mediaUrl;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,30 +176,31 @@ export default function CreateStoryModal({
 
     setSubmitting(true);
     try {
-      if (uploadedFile) {
-        const fd = new FormData();
-        fd.append("storyType", mode);
-        if (caption.trim()) fd.append("caption", caption.trim());
-        if (sublabel.trim()) fd.append("sublabel", sublabel.trim());
-        if (mode === "DROP_PROMO" && selectedProductId) {
-          fd.append("productId", selectedProductId);
-        }
-        if (mode === "AUCTION_PROMO" && selectedAuctionId) {
-          fd.append("auctionId", selectedAuctionId);
-        }
-        if (ctaText.trim()) fd.append("ctaText", ctaText.trim());
-        fd.append("image", uploadedFile);
+      if (uploadedFiles.length > 0) {
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+        for (const file of uploadedFiles) {
+          const fd = new FormData();
+          fd.append("storyType", mode);
+          if (caption.trim()) fd.append("caption", caption.trim());
+          if (sublabel.trim()) fd.append("sublabel", sublabel.trim());
+          if (mode === "DROP_PROMO" && selectedProductId) {
+            fd.append("productId", selectedProductId);
+          }
+          if (mode === "AUCTION_PROMO" && selectedAuctionId) {
+            fd.append("auctionId", selectedAuctionId);
+          }
+          if (ctaText.trim()) fd.append("ctaText", ctaText.trim());
+          fd.append("image", file);
 
-        const apiBase =
-          process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-        const resp = await fetch(`${apiBase}/api/stories`, {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-          body: fd,
-        });
-        const json = await resp.json();
-        if (!resp.ok) {
-          throw new Error(json.message || "Không thể đăng tin.");
+          const resp = await fetch(`${apiBase}/api/stories`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+            body: fd,
+          });
+          const json = await resp.json();
+          if (!resp.ok) {
+            throw new Error(json.message || "Không thể đăng tin.");
+          }
         }
       } else {
         await apiFetch("/api/stories", {
@@ -551,15 +550,53 @@ export default function CreateStoryModal({
                     <span className="material-symbols-outlined text-[15px]">
                       upload
                     </span>
-                    Tải ảnh từ máy
+                    {mode === "PHOTO" ? "Chọn 1–5 ảnh từ máy" : "Tải ảnh từ máy"}
                     <input
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
+                      multiple={mode === "PHOTO"}
                       onChange={handleFileChange}
                       className="hidden"
                     />
                   </label>
                 </div>
+
+                {filePreviewUrls.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {filePreviewUrls.map((url, idx) => (
+                      <div
+                        key={url}
+                        className={`relative w-12 h-16 rounded-lg overflow-hidden border-2 shrink-0 ${
+                          activeFilePreviewIndex === idx ? "border-[#974226]" : "border-transparent"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveFilePreviewIndex(idx)}
+                          className="w-full h-full block"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={`Slide ${idx + 1}`} className="w-full h-full object-cover" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            URL.revokeObjectURL(url);
+                            const nextUrls = filePreviewUrls.filter((_, i) => i !== idx);
+                            const nextFiles = uploadedFiles.filter((_, i) => i !== idx);
+                            setFilePreviewUrls(nextUrls);
+                            setUploadedFiles(nextFiles);
+                            setActiveFilePreviewIndex(Math.max(0, Math.min(activeFilePreviewIndex, nextUrls.length - 1)));
+                          }}
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center"
+                          aria-label="Xóa ảnh"
+                        >
+                          <span className="material-symbols-outlined text-[11px]">close</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {mode === "PHOTO" && (
                   <div className="flex gap-2 overflow-x-auto pb-1">
@@ -568,11 +605,13 @@ export default function CreateStoryModal({
                         key={idx}
                         type="button"
                         onClick={() => {
-                          setUploadedFile(null);
+                          filePreviewUrls.forEach((u) => URL.revokeObjectURL(u));
+                          setUploadedFiles([]);
+                          setFilePreviewUrls([]);
                           setMediaUrl(url);
                         }}
                         className={`w-12 h-16 rounded-lg overflow-hidden border-2 shrink-0 ${
-                          !uploadedFile && mediaUrl === url
+                          uploadedFiles.length === 0 && mediaUrl === url
                             ? "border-[#974226]"
                             : "border-transparent"
                         }`}
@@ -592,7 +631,9 @@ export default function CreateStoryModal({
                   type="url"
                   value={mediaUrl}
                   onChange={(e) => {
-                    setUploadedFile(null);
+                    filePreviewUrls.forEach((u) => URL.revokeObjectURL(u));
+                    setUploadedFiles([]);
+                    setFilePreviewUrls([]);
                     setMediaUrl(e.target.value);
                   }}
                   placeholder="Hoặc dán URL ảnh tùy chọn..."

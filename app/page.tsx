@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/app/context/AuthContext";
+import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
 import { useScrollAnimate } from "@/app/hooks/useAnimations";
 import Navbar from "@/app/components/Navbar";
 import ScrollTop from "@/app/components/ScrollTop";
@@ -16,14 +16,14 @@ import CtaBanner from "@/app/components/landing/CtaBanner";
 import Footer from "@/app/components/landing/Footer";
 
 export default function Home() {
-  const { isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn, isLoading, user } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isLoading && isLoggedIn) {
-      router.replace("/shop");
+    if (!isLoading && isLoggedIn && user) {
+      router.replace(getRoleHomeRoute(user));
     }
-  }, [isLoggedIn, isLoading, router]);
+  }, [isLoggedIn, isLoading, router, user]);
 
   useScrollAnimate();
 

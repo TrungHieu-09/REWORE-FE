@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
+import { useUnreadMessages } from "../../hooks/useUnreadMessages";
 import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 const navItems = [
   { icon: "dashboard", label: "Dashboard", href: "/seller/dashboard" },
   { icon: "shopping_bag", label: "Orders", href: "/seller/orders", key: "orders" },
+  { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
@@ -16,7 +18,8 @@ const navItems = [
 
 export default function SellerSidebar() {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, isLoggedIn } = useAuth();
+  const unreadMessages = useUnreadMessages(isLoggedIn);
   const { profile, stats } = useSellerShop();
   const shopName = profile?.shopName ?? user?.sellerShopName ?? "Cửa hàng của tôi";
   const isApproved = !profile || profile.status === "APPROVED";
@@ -25,6 +28,7 @@ export default function SellerSidebar() {
     profile?.subscriptionPlan === "PREMIUM";
   const counts: Record<string, number> = {
     orders: stats?.orders.byStatus.PENDING ?? 0,
+    messages: unreadMessages,
     auctions: stats?.liveAuctions ?? 0,
   };
 

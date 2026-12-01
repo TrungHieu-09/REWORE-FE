@@ -326,6 +326,43 @@ export default function ProductDetailPage() {
                       favorite
                     </span>
                   </button>
+                  {/* Carousel Navigation Arrows + Slide Counter + Dots (Instagram style) */}
+                  {images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setActiveImage((prev) => (prev - 1 + images.length) % images.length)}
+                        aria-label="Ảnh trước"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/88 hover:bg-white text-[#231a11] shadow-md flex items-center justify-center backdrop-blur-sm transition-transform active:scale-95 z-10"
+                      >
+                        <span className="material-symbols-outlined text-[22px]">chevron_left</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveImage((prev) => (prev + 1) % images.length)}
+                        aria-label="Ảnh tiếp theo"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/88 hover:bg-white text-[#231a11] shadow-md flex items-center justify-center backdrop-blur-sm transition-transform active:scale-95 z-10"
+                      >
+                        <span className="material-symbols-outlined text-[22px]">chevron_right</span>
+                      </button>
+                      <span className="tabular-nums absolute bottom-4 right-4 px-2.5 py-1 rounded-full bg-[#231a11]/78 backdrop-blur-md text-white text-xs font-semibold z-10">
+                        {activeImage + 1} / {images.length}
+                      </span>
+                      <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-1.5 z-10 pointer-events-auto">
+                        {images.map((_, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setActiveImage(idx)}
+                            aria-label={`Ảnh ${idx + 1}`}
+                            className={`h-1.5 rounded-full transition-all ${
+                              activeImage === idx ? "w-4 bg-white" : "w-1.5 bg-white/55 hover:bg-white/85"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Thumbnails row */}

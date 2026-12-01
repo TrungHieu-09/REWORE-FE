@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import UserAvatar from "@/app/components/UserAvatar";
-import { useAuth } from "@/app/context/AuthContext";
+import { hasSellerConsoleAccess, useAuth } from "@/app/context/AuthContext";
 
 function memberSince(createdAt?: string) {
   if (!createdAt) return "Member";
@@ -18,6 +19,15 @@ export default function ProfileHeader() {
   const buyerScore = Math.max(0, Math.min(100, user?.reputation ?? 0));
   const displayName = user?.name ?? "REWORE User";
   const handle = user?.email ? `@${user.email.split("@")[0]}` : "@rewore";
+  const isAdmin = user?.role === "ADMIN";
+  const isSellerSide = !isAdmin && hasSellerConsoleAccess(user);
+  const roleLabel = isAdmin
+    ? "Admin · Quản trị sàn"
+    : user?.sellerStaffAccess?.sellerId
+    ? `Nhân viên Shop · ${user.sellerStaffAccess.shopName}`
+    : isSellerSide
+    ? "Seller · Chủ cửa hàng"
+    : "User Dashboard · Người mua";
 
   useEffect(() => {
     const t = setTimeout(() => setScoreVisible(true), 400);
@@ -51,13 +61,43 @@ export default function ProfileHeader() {
             </span>
           )}
         </div>
-        <p className="text-[#55443d] text-[15px] mb-4">
-          {handle} · {memberSince(user?.createdAt)} · {user?.role ?? "BUYER"}
+        <p className="text-[#55443d] text-[15px] mb-3">
+          {handle} · {memberSince(user?.createdAt)}
         </p>
+        <div className="mb-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
+          <span
+            className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
+              isAdmin
+                ? "bg-[#231a11] text-white"
+                : isSellerSide
+                ? "bg-[#feeadc] text-[#974226]"
+                : "bg-[#e6efd2] text-[#3d4a22]"
+            }`}
+          >
+            {roleLabel}
+          </span>
+        </div>
         {user?.bio && <p className="text-[#231a11] text-sm mb-4 max-w-xl whitespace-pre-line">{user.bio}</p>}
-        <a href="/profile#settings" className="inline-block font-semibold text-[13px] tracking-wide px-6 py-2 rounded-full border border-[#974226] text-[#974226] hover:bg-[#974226] hover:text-white transition-colors duration-300">
-          Edit Profile
-        </a>
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+          <a href="/profile#settings" className="inline-block font-semibold text-[13px] tracking-wide px-6 py-2 rounded-full border border-[#974226] text-[#974226] hover:bg-[#974226] hover:text-white transition-colors duration-300">
+            Cập nhật hồ sơ
+          </a>
+          {isAdmin && (
+            <Link href="/admin" className="inline-block font-semibold text-[13px] tracking-wide px-5 py-2 rounded-full bg-[#231a11] text-white hover:bg-[#3a2d20] transition-colors">
+              Admin Dashboard
+            </Link>
+          )}
+          {isSellerSide && (
+            <Link href="/seller/dashboard" className="inline-block font-semibold text-[13px] tracking-wide px-5 py-2 rounded-full bg-[#974226] text-white hover:bg-[#7a3320] transition-colors">
+              Seller Dashboard
+            </Link>
+          )}
+          {!isAdmin && !isSellerSide && (
+            <Link href="/shop" className="inline-block font-semibold text-[13px] tracking-wide px-5 py-2 rounded-full bg-[#974226] text-white hover:bg-[#7a3320] transition-colors">
+              Khám phá bảng tin
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="hidden lg:flex relative z-10 w-[88px] h-[88px] items-center justify-center">

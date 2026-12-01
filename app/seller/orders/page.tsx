@@ -2,11 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates";
 import { StatusBadge, orderStatusTone } from "../../components/admin/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
-import { ApiError, apiAssetUrl, ordersApi, sellerDisplayName, type Order } from "../../lib/api";
+import { ApiError, apiAssetUrl, conversationsApi, ordersApi, sellerDisplayName, type Order } from "../../lib/api";
 
 function formatVnd(amount: number) {
   return new Intl.NumberFormat("vi-VN", {
@@ -17,6 +18,7 @@ function formatVnd(amount: number) {
 }
 
 export default function SellerOrdersPage() {
+  const router = useRouter();
   const { user, isLoading } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,7 +26,9 @@ export default function SellerOrdersPage() {
   const [message, setMessage] = useState("");
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
-  const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
+  const isSeller =
+    (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
+    Boolean(user?.sellerStaffAccess?.permissions?.includes("MANAGE_ORDERS"));
 
   useEffect(() => {
     if (!user?.id || !isSeller) return;
@@ -75,6 +79,22 @@ export default function SellerOrdersPage() {
       setMessage(paid ? "Đã huỷ đơn. Admin sẽ hoàn tiền cho người mua." : "Đã huỷ đơn.");
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể huỷ đơn hàng.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const chatWithBuyer = async (order: Order) => {
+    setBusyId(order.id);
+    setMessage("");
+    try {
+      const res = await conversationsApi.start({
+        buyerId: order.buyerId,
+        productId: order.productId ?? undefined,
+      });
+      router.push(`/seller/messages?c=${res.data.id}`);
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể mở cuộc trò chuyện với người mua.");
     } finally {
       setBusyId("");
     }
@@ -147,6 +167,15 @@ export default function SellerOrdersPage() {
                             <StatusBadge label={order.paymentStatus ?? "UNPAID"} tone={orderStatusTone(order.paymentStatus ?? "UNPAID")} />
                           </div>
                           <div className="seller-listing-actions">
+                            <button
+                              type="button"
+                              className="admin-pill admin-pill-muted"
+                              disabled={busyId === order.id}
+                              onClick={() => void chatWithBuyer(order)}
+                            >
+                              <span className="material-symbols-outlined text-[16px]">chat</span>
+                              Nhắn tin người mua
+                            </button>
                             <button
                               className="admin-pill admin-pill-green"
                               disabled={!canShip || busyId === order.id}

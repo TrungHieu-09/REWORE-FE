@@ -76,9 +76,9 @@ function ProductCard({ id, product }: ProductProps) {
         </p>
         <div className="product-footer">
           <div>
-            <span className="product-price">{formatVnd(product.price)}</span>
+            <span className="product-price tabular-nums">{formatVnd(product.price)}</span>
           </div>
-          <div className="seller-trust">
+          <div className="seller-trust tabular-nums">
             <span className="material-symbols-outlined" style={{ fontSize: 14, color: "var(--primary)", fontVariationSettings: "'FILL' 1" }}>verified</span>
             <span>{product.seller?.reputation ?? 0}</span>
           </div>

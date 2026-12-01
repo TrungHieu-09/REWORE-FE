@@ -65,6 +65,25 @@ export default function StoryBar({
 
   return (
     <section className="sp-stories-bar" aria-label="Stories">
+      <div className="flex items-center justify-between gap-3 mb-2.5">
+        <div className="flex items-center gap-2 text-xs text-[#55433d]">
+          <span className="font-semibold text-[#231a11]">Stories &amp; Drops 24h</span>
+          {groups.length > 0 && (
+            <span className="tabular-nums rounded-full bg-[#f2dfd1]/80 px-2 py-0.5 text-[11px] font-semibold text-[#55433d]">
+              {groups.length} shop
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onCreateStory}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#974226] hover:text-[#7a3320] transition-colors"
+        >
+          <span className="material-symbols-outlined text-[15px]">add_circle</span>
+          <span>Đăng Story</span>
+        </button>
+      </div>
+
       <div className="sp-stories-wrapper">
         {canScrollLeft && (
           <button
@@ -78,7 +97,7 @@ export default function StoryBar({
         )}
 
         <div className="sp-stories-scroll" ref={scrollRef}>
-          {/* 1. Facebook Create Story Card */}
+          {/* 1. Editorial Create Story Card */}
           <div
             role="button"
             tabIndex={0}
@@ -92,7 +111,7 @@ export default function StoryBar({
             }}
             title="Tạo tin mới (Ảnh, Tin chữ, Quảng bá Drop / Đấu giá)"
           >
-            <div className="sp-create-media">
+            <div className="sp-create-media flex items-center justify-center">
               {user?.avatar ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -101,8 +120,11 @@ export default function StoryBar({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#f3dfd1] to-[#e5c3ad] text-[#7a351e] font-bold text-2xl">
-                  {userInitials}
+                <div className="flex flex-col items-center gap-1.5">
+                  <div className="w-11 h-11 rounded-full bg-white/90 border border-[#dbc1b9] shadow-xs flex items-center justify-center text-[#974226] font-bold text-sm">
+                    {userInitials}
+                  </div>
+                  <span className="text-[10px] font-semibold text-[#7a3320]/80">Lookbook</span>
                 </div>
               )}
             </div>
@@ -110,7 +132,7 @@ export default function StoryBar({
               <span className="material-symbols-outlined">add</span>
             </div>
             <div className="sp-create-footer">
-              <span>Tạo tin</span>
+              <span>Tạo tin mới</span>
             </div>
           </div>
 

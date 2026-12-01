@@ -31,6 +31,8 @@ export default function Navbar() {
   const authReady = !isLoading;
   const authed = authReady && isLoggedIn;
   const isAdmin = authReady && user?.role === "ADMIN";
+  const isSellerRole = authReady && sellerState.isSeller && !isAdmin;
+  const isBuyerRole = authReady && authed && !isAdmin && !isSellerRole;
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,8 +55,8 @@ export default function Navbar() {
       <header
         className={`top-0 sticky z-50 transition-all duration-200 border-b ${
           scrolled
-            ? "bg-[#fff8f5]/95 backdrop-blur-md border-[#dbc1b9]/40 shadow-sm"
-            : "bg-[#fff8f5]/90 backdrop-blur-sm border-[#dbc1b9]/25"
+            ? "bg-[#fff8f5]/95 backdrop-blur-md border-[#231a11]/[0.09] shadow-[0_6px_24px_rgba(35,26,17,0.05)]"
+            : "bg-[#fff8f5]/90 backdrop-blur-sm border-[#231a11]/[0.06]"
         }`}
       >
         <div className="w-full px-5 md:px-12 max-w-[1280px] mx-auto flex items-center justify-between h-20 gap-4 md:gap-6">
@@ -88,49 +90,126 @@ export default function Navbar() {
           {/* Navigation Links (Desktop) */}
           <nav className="hidden md:flex items-center gap-6 lg:gap-8">
             {authed ? (
-              // Logged in links
-              <>
-                <Link
-                  href="/shop"
-                  className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
-                    isActive("/shop")
-                      ? "text-[#974226] border-b-2 border-[#974226]"
-                      : "text-[#55433d] hover:text-[#231a11]"
-                  }`}
-                >
-                  Khám phá
-                </Link>
-                <Link
-                  href="/auctions"
-                  className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
-                    isActive("/auctions")
-                      ? "text-[#974226] border-b-2 border-[#974226]"
-                      : "text-[#55433d] hover:text-[#231a11]"
-                  }`}
-                >
-                  Đấu giá trực tiếp
-                </Link>
-                <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
-                  className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
-                    isActive("/seller")
-                      ? "text-[#974226] border-b-2 border-[#974226]"
-                      : "text-[#55433d] hover:text-[#231a11]"
-                  }`}
-                >
-                  {sellerState.isSeller ? "Shop của tôi" : "Bán đồ"}
-                </Link>
-                <Link
-                  href="/wishlist"
-                  className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
-                    isActive("/wishlist")
-                      ? "text-[#974226] border-b-2 border-[#974226]"
-                      : "text-[#55433d] hover:text-[#231a11]"
-                  }`}
-                >
-                  Yêu thích
-                </Link>
-              </>
+              isAdmin ? (
+                <>
+                  <Link
+                    href="/admin"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/admin")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Admin Dashboard
+                  </Link>
+                  <Link
+                    href="/shop"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/shop")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Giám sát chợ
+                  </Link>
+                  <Link
+                    href="/auctions"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/auctions")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Đấu giá trực tiếp
+                  </Link>
+                </>
+              ) : isSellerRole ? (
+                <>
+                  <Link
+                    href="/shop"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/shop")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Bảng tin chợ
+                  </Link>
+                  <Link
+                    href="/auctions"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/auctions")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Đấu giá
+                  </Link>
+                  <Link
+                    href="/seller/inventory"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/seller/inventory") || isActive("/seller/products")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Kho hàng
+                  </Link>
+                  <Link
+                    href="/seller/orders"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/seller/orders")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Đơn bán
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/shop"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/shop")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Khám phá
+                  </Link>
+                  <Link
+                    href="/auctions"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/auctions")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Đấu giá trực tiếp
+                  </Link>
+                  <Link
+                    href="/wishlist"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/wishlist")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    Yêu thích
+                  </Link>
+                  <Link
+                    href="/profile"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/profile")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    User Dashboard
+                  </Link>
+                </>
+              )
             ) : (
               // Guest links: How it Works & Trust first, followed by highlighted Discover feature
               <>
@@ -160,45 +239,63 @@ export default function Navbar() {
           {/* Trailing Primary Action & Icon Actions */}
           <div className="flex items-center gap-3">
             {authed ? (
-              // Logged in: Sell button, icons, account menu
+              // Logged in: Role-specific primary CTA, icons, account menu
               <>
                 <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
+                  href={isAdmin ? "/admin" : isSellerRole ? "/seller/dashboard" : "/profile#orders"}
                   className="hidden lg:inline-flex items-center gap-1.5 px-4 py-2 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all active:scale-[0.98] shadow-sm"
                 >
-                  <span>{sellerState.isSeller ? "Quản lý shop" : "Đăng bán"}</span>
+                  <span>
+                    {isAdmin ? "Admin Dashboard" : isSellerRole ? "Quản lý shop" : "Đơn mua của tôi"}
+                  </span>
                 </Link>
 
                 <div className="flex items-center gap-1 text-[#55433d]">
-                  <Link
-                    href="/wishlist"
-                    className="p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/50 rounded-lg transition-colors relative"
-                    title="Saved items"
-                  >
-                    <span className="material-symbols-outlined text-[22px]">favorite</span>
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#974226] rounded-full ring-2 ring-[#fff8f5]"></span>
-                  </Link>
+                  {isBuyerRole && (
+                    <>
+                      <Link
+                        href="/wishlist"
+                        className={`p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/60 rounded-full transition-colors relative ${
+                          isActive("/wishlist") ? "text-[#974226] bg-[#f8e5d6]/50" : ""
+                        }`}
+                        title="Yêu thích"
+                        aria-label="Yêu thích"
+                      >
+                        <span className="material-symbols-outlined text-[21px]">favorite</span>
+                      </Link>
 
-                  <Link
-                    href="/cart"
-                    className="p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/50 rounded-lg transition-colors relative"
-                    title="Bag"
-                  >
-                    <span className="material-symbols-outlined text-[22px]">shopping_bag</span>
-                  </Link>
+                      <Link
+                        href="/cart"
+                        className={`p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/60 rounded-full transition-colors relative ${
+                          isActive("/cart") ? "text-[#974226] bg-[#f8e5d6]/50" : ""
+                        }`}
+                        title="Giỏ hàng"
+                        aria-label="Giỏ hàng"
+                      >
+                        <span className="material-symbols-outlined text-[21px]">shopping_bag</span>
+                      </Link>
+                    </>
+                  )}
 
-                  <Link
-                    href="/messages"
-                    className="p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/50 rounded-lg transition-colors relative"
-                    title="Tin nhắn"
-                  >
-                    <span className="material-symbols-outlined text-[22px]">chat</span>
-                    {unreadMessages > 0 && (
-                      <span className="absolute -top-0.5 -right-0.5 bg-[#974226] text-white text-[10px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center">
-                        {unreadMessages > 9 ? "9+" : unreadMessages}
-                      </span>
-                    )}
-                  </Link>
+                  {!isAdmin && (
+                    <Link
+                      href={isSellerRole ? "/seller/messages" : "/messages"}
+                      className={`p-2 hover:text-[#974226] hover:bg-[#f8e5d6]/60 rounded-full transition-colors relative ${
+                        isActive("/messages") || isActive("/seller/messages")
+                          ? "text-[#974226] bg-[#f8e5d6]/50"
+                          : ""
+                      }`}
+                      title={isSellerRole ? "Tin nhắn Shop" : "Tin nhắn"}
+                      aria-label={isSellerRole ? "Tin nhắn Shop" : "Tin nhắn"}
+                    >
+                      <span className="material-symbols-outlined text-[21px]">chat</span>
+                      {unreadMessages > 0 && (
+                        <span className="tabular-nums absolute -top-0.5 -right-0.5 bg-[#974226] text-white text-[10px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center">
+                          {unreadMessages > 9 ? "9+" : unreadMessages}
+                        </span>
+                      )}
+                    </Link>
+                  )}
 
                   {/* User Account Dropdown */}
                   <div className="relative group ml-1">
@@ -209,76 +306,136 @@ export default function Navbar() {
                       <UserAvatar name={user?.name} avatar={user?.avatar} size={36} />
                     </button>
 
-                    <div className="absolute right-0 top-full mt-2 w-56 bg-white rounded-2xl shadow-xl border border-[#dbc1b9]/30 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
+                    <div className="absolute right-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-xl border border-[#dbc1b9]/30 py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50">
                       <div className="px-4 py-2 border-b border-[#dbc1b9]/20">
                         <div className="flex items-center justify-between gap-1.5">
                           <p className="text-xs font-semibold text-[#231a11] truncate">
                             {user?.sellerShopName || user?.sellerStaffAccess?.shopName || user?.name || "Member"}
                           </p>
-                          {(sellerState.isSeller || user?.sellerStatus === "APPROVED") && (
-                            <span
-                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                                user?.sellerSubscriptionPlan === "PREMIUM"
-                                  ? "bg-[#974226] text-white"
-                                  : user?.sellerSubscriptionIsExpired
-                                  ? "bg-[#ffdad6] text-[#93000a]"
-                                  : "bg-[#ede1d2] text-[#55433d]"
-                              }`}
-                            >
-                              {user?.sellerSubscriptionPlan === "PREMIUM"
-                                ? "PRO"
-                                : user?.sellerSubscriptionIsExpired
-                                ? "EXPIRED"
-                                : "FREE"}
-                            </span>
-                          )}
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                              isAdmin
+                                ? "bg-[#231a11] text-white"
+                                : isSellerRole && user?.sellerSubscriptionPlan === "PREMIUM"
+                                ? "bg-[#974226] text-white"
+                                : isSellerRole
+                                ? "bg-[#feeadc] text-[#974226]"
+                                : "bg-[#e6efd2] text-[#3d4a22]"
+                            }`}
+                          >
+                            {isAdmin
+                              ? "ADMIN"
+                              : isSellerRole
+                              ? user?.sellerSubscriptionPlan === "PREMIUM"
+                                ? "SELLER PRO"
+                                : "SELLER"
+                              : "USER"}
+                          </span>
                         </div>
                         <p className="text-[11px] text-[#88726c] truncate">{user?.email}</p>
                       </div>
 
                       {isAdmin && (
-                        <Link
-                          href="/admin"
-                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#974226] hover:bg-[#fff8f5]"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">admin_panel_settings</span>
-                          Admin Dashboard
-                        </Link>
+                        <>
+                          <Link
+                            href="/admin"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#974226] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">admin_panel_settings</span>
+                            Admin Dashboard
+                          </Link>
+                          <Link
+                            href="/admin/sellers"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                            Quản lý Người bán
+                          </Link>
+                          <Link
+                            href="/admin/orders"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                            Đơn hàng &amp; Giải ngân
+                          </Link>
+                        </>
                       )}
 
-                      <Link
-                        href="/profile"
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">person</span>
-                        My Profile
-                      </Link>
-
-                      {sellerState.isSeller && (
-                        <Link
-                          href="/seller/dashboard"
-                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#556138] hover:bg-[#fff8f5]"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">storefront</span>
-                          Seller Dashboard
-                        </Link>
+                      {isSellerRole && (
+                        <>
+                          <Link
+                            href="/seller/dashboard"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#556138] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">storefront</span>
+                            Seller Dashboard
+                          </Link>
+                          <Link
+                            href="/seller/products/new"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#974226] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">add_a_photo</span>
+                            Đăng bài mới
+                          </Link>
+                          <Link
+                            href="/seller/orders"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                            Đơn hàng của Shop
+                          </Link>
+                          <Link
+                            href="/seller/messages"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">chat</span>
+                            Tin nhắn khách hàng
+                          </Link>
+                        </>
                       )}
 
-                      <Link
-                        href="/cart"
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
-                        My Bag
-                      </Link>
+                      {isBuyerRole && (
+                        <>
+                          <Link
+                            href="/profile"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">person</span>
+                            User Dashboard
+                          </Link>
+                          <Link
+                            href="/cart"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">shopping_bag</span>
+                            Giỏ hàng
+                          </Link>
+                          <Link
+                            href="/wishlist"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">favorite</span>
+                            Yêu thích
+                          </Link>
+                          <Link
+                            href="/profile#orders"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+                            Đơn hàng của tôi
+                          </Link>
+                        </>
+                      )}
 
-                      <Link
-                        href="/wishlist"
-                        className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">favorite</span>
-                        Wishlist
-                      </Link>
+                      {!isBuyerRole && (
+                        <Link
+                          href="/profile"
+                          className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#55433d] hover:bg-[#fff8f5] border-t border-[#dbc1b9]/15 mt-1"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">manage_accounts</span>
+                          Hồ sơ tài khoản
+                        </Link>
+                      )}
 
                       <button
                         onClick={() => logout()}
@@ -342,48 +499,131 @@ export default function Navbar() {
                   </form>
                 )}
 
-                <Link
-                  href="/shop"
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#231a11]"
-                >
-                  Khám phá
-                </Link>
-                <Link
-                  href="/auctions"
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#231a11]"
-                >
-                  Đấu giá trực tiếp
-                </Link>
-                <Link
-                  href={sellerState.isSeller ? "/seller/dashboard" : "/seller/products/new"}
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#974226]"
-                >
-                  {sellerState.isSeller ? "Shop của tôi" : "Bán đồ"}
-                </Link>
-                <Link
-                  href="/wishlist"
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#231a11]"
-                >
-                  Yêu thích
-                </Link>
-                <Link
-                  href="/cart"
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#231a11]"
-                >
-                  Shopping Bag
-                </Link>
-                <Link
-                  href="/profile"
-                  onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-semibold py-1.5 text-[#231a11]"
-                >
-                  My Profile
-                </Link>
+                {isAdmin ? (
+                  <>
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#974226]"
+                    >
+                      Admin Dashboard
+                    </Link>
+                    <Link
+                      href="/shop"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Giám sát chợ
+                    </Link>
+                    <Link
+                      href="/auctions"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Đấu giá trực tiếp
+                    </Link>
+                  </>
+                ) : isSellerRole ? (
+                  <>
+                    <Link
+                      href="/seller/dashboard"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#974226]"
+                    >
+                      Seller Dashboard
+                    </Link>
+                    <Link
+                      href="/seller/products/new"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Đăng bài mới
+                    </Link>
+                    <Link
+                      href="/seller/inventory"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Kho hàng
+                    </Link>
+                    <Link
+                      href="/seller/orders"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Đơn bán
+                    </Link>
+                    <Link
+                      href="/seller/messages"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center justify-between text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      <span>Tin nhắn Shop</span>
+                      {unreadMessages > 0 && (
+                        <span className="tabular-nums bg-[#974226] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                          {unreadMessages > 9 ? "9+" : unreadMessages}
+                        </span>
+                      )}
+                    </Link>
+                    <Link
+                      href="/shop"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#55433d]"
+                    >
+                      Bảng tin chợ
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/shop"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Khám phá
+                    </Link>
+                    <Link
+                      href="/auctions"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Đấu giá trực tiếp
+                    </Link>
+                    <Link
+                      href="/wishlist"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Yêu thích
+                    </Link>
+                    <Link
+                      href="/cart"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      Giỏ hàng
+                    </Link>
+                    <Link
+                      href="/messages"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center justify-between text-sm font-semibold py-1.5 text-[#231a11]"
+                    >
+                      <span>Tin nhắn</span>
+                      {unreadMessages > 0 && (
+                        <span className="tabular-nums bg-[#974226] text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                          {unreadMessages > 9 ? "9+" : unreadMessages}
+                        </span>
+                      )}
+                    </Link>
+                    <Link
+                      href="/profile"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-semibold py-1.5 text-[#974226]"
+                    >
+                      User Dashboard
+                    </Link>
+                  </>
+                )}
 
                 <button
                   onClick={() => {

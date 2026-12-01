@@ -41,13 +41,13 @@ export default function SellerTopBar() {
 
         {/* Messages */}
         <Link
-          href="/messages"
+          href="/seller/messages"
           className="relative p-2.5 rounded-full hover:bg-[#f2dfd1]/50 transition-all text-[#55433d] hover:text-[#231a11]"
-          title="Messages"
+          title="Tin nhắn khách hàng"
         >
           <span className="material-symbols-outlined text-[20px]">chat</span>
           {unreadMessages > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 bg-[#974226] text-white text-[10px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center">
+            <span className="tabular-nums absolute -top-0.5 -right-0.5 bg-[#974226] text-white text-[10px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center">
               {unreadMessages > 9 ? "9+" : unreadMessages}
             </span>
           )}

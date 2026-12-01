@@ -1,30 +1,40 @@
 "use client";
 
 import { useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { hasSellerConsoleAccess, useAuth } from "../context/AuthContext";
 import { useRouter } from "next/navigation";
 
 /**
- * Bảo vệ các trang /seller/* — chỉ cho phép SELLER hoặc ADMIN truy cập.
+ * Bảo vệ các trang /seller/* — chỉ cho phép SELLER đã duyệt hoặc nhân viên shop hợp lệ truy cập.
  * - Chưa đăng nhập → redirect /login
- * - Đã đăng nhập nhưng role = BUYER → redirect /shop
+ * - ADMIN → redirect /admin
+ * - BUYER chưa mở shop → redirect /shop
  */
 export default function SellerGuard({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
+  const isAdmin = user?.role === "ADMIN";
+  const canAccessSeller = hasSellerConsoleAccess(user) && !isAdmin;
 
   useEffect(() => {
-    if (isLoading) return; // Chờ AuthContext restore từ localStorage
+    if (isLoading) return;
 
     if (!user) {
       router.replace("/login");
       return;
     }
 
-  }, [user, isLoading, router]);
+    if (isAdmin) {
+      router.replace("/admin");
+      return;
+    }
 
-  // Đang load session
-  if (isLoading) {
+    if (!canAccessSeller) {
+      router.replace("/shop");
+    }
+  }, [canAccessSeller, isAdmin, isLoading, router, user]);
+
+  if (isLoading || !user || !canAccessSeller) {
     return (
       <div className="min-h-screen bg-[#fff8f5] flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -35,11 +45,6 @@ export default function SellerGuard({ children }: { children: React.ReactNode })
         </div>
       </div>
     );
-  }
-
-  // Chưa đăng nhập hoặc không phải seller — render nothing (redirect đang xảy ra)
-  if (!user) {
-    return null;
   }
 
   return <>{children}</>;

@@ -191,4 +191,12 @@ export function getEffectiveSellerId(user: AuthUser | User | null | undefined): 
   return user.sellerStaffAccess?.sellerId || user.id;
 }
 
+/** Return the primary dashboard/home route matching each account role. */
+export function getRoleHomeRoute(user: AuthUser | User | null | undefined): string {
+  if (!user) return "/";
+  if (user.role === "ADMIN") return "/admin";
+  if (hasSellerConsoleAccess(user)) return "/seller/dashboard";
+  return "/shop";
+}
+
 export const useAuth = () => useContext(AuthContext);

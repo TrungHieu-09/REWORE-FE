@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/app/context/AuthContext";
+import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
 import { SidebarNav } from "./SidebarNav";
 
 export function AdminShell({
@@ -26,9 +26,9 @@ export function AdminShell({
       return;
     }
     if (!isAdmin) {
-      router.replace("/shop");
+      router.replace(getRoleHomeRoute(user));
     }
-  }, [isAdmin, isLoading, isLoggedIn, router]);
+  }, [isAdmin, isLoading, isLoggedIn, router, user]);
 
   if (isLoading || !isLoggedIn || !isAdmin) {
     return (
@@ -55,6 +55,10 @@ export function AdminShell({
         <div className="nav-inner">
           <Link href="/admin" className="brand">REWORE</Link>
           <div className="admin-top-user">
+            <Link href="/shop" className="admin-logout-btn" title="Xem bảng tin công khai">
+              <span className="material-symbols-outlined">storefront</span>
+              Xem chợ
+            </Link>
             <span className="admin-role-pill">Admin</span>
             <button type="button" className="admin-logout-btn" onClick={logout}>
               <span className="material-symbols-outlined">logout</span>

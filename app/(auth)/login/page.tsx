@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, setPendingOtpEmail } from "@/app/lib/api";
-import { useAuth } from "@/app/context/AuthContext";
+import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -25,13 +25,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const signedInUser = await login(email, password);
-      if (signedInUser.role === "ADMIN") {
-        router.push("/admin");
-      } else if (signedInUser.role === "SELLER") {
-        router.push("/seller/dashboard");
-      } else {
-        router.push("/shop");
-      }
+      router.push(getRoleHomeRoute(signedInUser));
     } catch (err) {
       if (err instanceof ApiError && err.requiresOtp) {
         const otpEmail = err.email ?? email.trim();

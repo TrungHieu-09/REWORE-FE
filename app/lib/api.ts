@@ -367,12 +367,12 @@ export type ConversationSummary = {
   role: "buyer" | "seller";
   otherUser: ChatPartner;
   product: { id: string; title: string; images: string[]; price: number; status: string; availabilityStatus: string } | null;
-  lastMessage: { body: string; createdAt: string; senderId: string } | null;
+  lastMessage: { body: string; createdAt: string; senderId: string; senderType?: "buyer" | "seller" } | null;
   lastMessageAt: string;
   unread: number;
 };
 
-export type ChatMessage = { id: string; senderId: string; body: string; createdAt: string };
+export type ChatMessage = { id: string; senderId: string; senderType?: "buyer" | "seller"; body: string; createdAt: string };
 
 export type ConversationDetail = {
   conversation: { id: string; role: "buyer" | "seller"; otherUser: ChatPartner; product: ConversationSummary["product"] };
@@ -642,8 +642,22 @@ function productRequestBody(payload: Partial<CreateProductPayload>, forceFormDat
   if (payload.status !== undefined) formData.append("status", payload.status);
   if (payload.tags !== undefined) formData.append("tags", JSON.stringify(payload.tags));
 
-  const imageUrls = images.filter((image): image is string => typeof image === "string");
+  const imageUrls: string[] = [];
+  const imageOrder: string[] = [];
+  let fileIndex = 0;
+
+  images.forEach((image) => {
+    if (typeof image === "string") {
+      imageUrls.push(image);
+      imageOrder.push(`url:${image}`);
+    } else if (typeof File !== "undefined" && image instanceof File) {
+      imageOrder.push(`file:${fileIndex}`);
+      fileIndex += 1;
+    }
+  });
+
   if (imageUrls.length) formData.append("images", JSON.stringify(imageUrls));
+  if (imageOrder.length) formData.append("imageOrder", JSON.stringify(imageOrder));
   fileImages.forEach((file) => formData.append("productImages", file));
 
   return formData;
@@ -783,7 +797,7 @@ export const usersApi = {
 
 export const productsApi = {
   list: (query?: ProductListQuery) =>
-    apiRequest<ApiListResponse<Product>>(`/api/products${toQueryString(query)}`),
+    apiRequest<ApiListResponse<Product>>(`/api/products${toQueryString(query)}`, { auth: true }),
   // auth: true để server biết ai đang xem (ví dụ sản phẩm đang được chính bạn giữ).
   get: (id: string) => apiRequest<ApiItemResponse<Product>>(`/api/products/${id}`, { auth: true }),
   create: (payload: CreateProductPayload) =>
@@ -868,7 +882,7 @@ export const holdsApi = {
 };
 
 export const conversationsApi = {
-  start: (payload: { sellerId: string; productId?: string }) =>
+  start: (payload: { sellerId?: string; buyerId?: string; productId?: string }) =>
     apiRequest<ApiItemResponse<{ id: string }>>("/api/conversations", {
       method: "POST",
       auth: true,
