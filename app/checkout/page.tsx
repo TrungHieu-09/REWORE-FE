@@ -110,8 +110,11 @@ function CheckoutContent() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!product || !buyable) return;
-    setSubmitting(true);
     setError("");
+    if (form.receiverName.trim().length < 2) return setError("Nhập tên người nhận (ít nhất 2 ký tự).");
+    if (form.receiverPhone.trim().length < 8) return setError("Nhập số điện thoại người nhận hợp lệ.");
+    if (!form.shippingAddress.trim()) return setError("Nhập địa chỉ nhận hàng.");
+    setSubmitting(true);
     try {
       const res = await ordersApi.create({
         productId: product.id,
@@ -297,9 +300,9 @@ function CheckoutContent() {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-bold">Chuyển khoản VietQR</span>
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#dae9b5] text-[#151f01]">Tự xác nhận, miễn phí</span>
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#dae9b5] text-[#151f01]">Chuyển thẳng cho người bán</span>
                         </div>
-                        <p className="text-xs text-[#55433d]">Tiền về tài khoản sàn là đơn được cập nhật ngay</p>
+                        <p className="text-xs text-[#55433d]">Sau khi đặt đơn, bạn quét QR chuyển khoản vào tài khoản ngân hàng của shop</p>
                       </div>
                     </div>
                     <span className="material-symbols-outlined text-[#974226]">check_circle</span>
@@ -308,7 +311,7 @@ function CheckoutContent() {
                   <div className="mt-6 p-4 rounded-2xl bg-[#fff1e8] border border-[#feeadc] flex items-start gap-3">
                     <span className="material-symbols-outlined text-[#556138] text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>lock</span>
                     <p className="text-xs text-[#55433d]">
-                      <span className="font-bold text-[#231a11]">REWORE giữ tiền hộ bạn:</span> sàn chỉ chuyển tiền cho người bán sau khi bạn xác nhận đã nhận hàng.
+                      <span className="font-bold text-[#231a11]">Thanh toán trực tiếp:</span> bạn chuyển tiền thẳng cho người bán. Người bán xác nhận đã nhận tiền rồi mới gửi hàng, nên hãy kiểm tra kỹ tên chủ tài khoản trước khi chuyển.
                     </p>
                   </div>
                 </section>
@@ -378,7 +381,7 @@ function CheckoutContent() {
 
                   <div className="mt-4 pt-4 border-t border-[#feeadc] flex items-center justify-center gap-2 text-center text-[11px] text-[#55433d]">
                     <span className="material-symbols-outlined text-[16px] text-[#556138]">lock</span>
-                    <span>REWORE Escrow: tiền chỉ chuyển cho người bán sau khi bạn nhận hàng</span>
+                    <span>Chuyển khoản trực tiếp cho shop, kiểm tra kỹ tên chủ tài khoản</span>
                   </div>
                 </div>
               </aside>

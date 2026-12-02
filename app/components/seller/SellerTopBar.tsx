@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useUnreadMessages } from "../../hooks/useUnreadMessages";
+import NotificationBell from "../NotificationBell";
 import { shopInitials, useSellerShop } from "./SellerShopProvider";
 
 export default function SellerTopBar() {
@@ -36,7 +37,6 @@ export default function SellerTopBar() {
   const unreadMessages = useUnreadMessages(isLoggedIn);
   const shopName = profile?.shopName ?? "Cửa hàng của tôi";
   const feeLabel = `Phí sàn ${stats?.platformFees.rate ?? 5}%`;
-  const pendingOrders = stats?.orders.byStatus.PENDING ?? 0;
 
   return (
     <header className="sticky top-0 z-40 bg-[#fff8f5] border-b border-[#dbc1b9]/30 flex justify-between items-center h-16 px-6">
@@ -68,14 +68,7 @@ export default function SellerTopBar() {
       {/* Right: Actions */}
       <div className="flex items-center gap-3">
         {/* Notifications */}
-        <Link
-          href="/seller/orders"
-          className="relative p-2.5 rounded-full hover:bg-[#f2dfd1]/50 transition-all text-[#55433d] hover:text-[#231a11]"
-          title={pendingOrders > 0 ? `${pendingOrders} đơn đang chờ xử lý` : "Không có đơn chờ xử lý"}
-        >
-          <span className="material-symbols-outlined text-[20px]">notifications</span>
-          {pendingOrders > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#974226]" />}
-        </Link>
+        <NotificationBell enabled={isLoggedIn} />
 
         {/* Messages */}
         <Link

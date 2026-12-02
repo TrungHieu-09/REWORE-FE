@@ -965,6 +965,22 @@ export const conversationsApi = {
     }),
 };
 
+export type AppNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export const notificationsApi = {
+  list: () => apiRequest<{ success: true; data: AppNotification[]; unread: number }>("/api/notifications", { auth: true }),
+  read: (id: string) => apiRequest<{ success: true }>(`/api/notifications/${id}/read`, { method: "PATCH", auth: true }),
+  readAll: () => apiRequest<{ success: true }>("/api/notifications/read-all", { method: "POST", auth: true }),
+};
+
 export const walletApi = {
   get: (amount?: number) =>
     apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),

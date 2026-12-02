@@ -55,14 +55,14 @@ const STATUS_TONE: Record<OrderStatus, string> = {
 const nextHint = (order: Order, isBuyer: boolean) => {
   switch (order.status) {
     case "PENDING":
-      return isBuyer ? "Chuyển khoản theo mã QR bên dưới. Đơn tự cập nhật khi sàn nhận được tiền." : "Đang chờ người mua thanh toán.";
+      return isBuyer ? "Chuyển khoản theo mã QR bên dưới rồi bấm \"Tôi đã chuyển khoản\". Người bán kiểm tra và xác nhận đã nhận tiền thì đơn mới chuyển bước." : "Đang chờ người mua chuyển khoản. Nhận đủ tiền thì bấm \"Đã nhận tiền\".";
     case "CONFIRMED":
     case "PAID":
-      return isBuyer ? "Sàn đã nhận tiền. Đang chờ người bán gửi hàng cho bạn." : "Người mua đã thanh toán. Hãy chuẩn bị và gửi hàng.";
+      return isBuyer ? "Người bán đã xác nhận nhận tiền. Đang chờ người bán gửi hàng cho bạn." : "Bạn đã xác nhận nhận tiền. Hãy chuẩn bị và gửi hàng.";
     case "SHIPPED":
       return isBuyer ? "Hàng đang trên đường tới bạn. Nhận được thì bấm \"Đã nhận hàng\" để hoàn tất." : "Đã gửi hàng. Chờ người mua xác nhận đã nhận.";
     case "DELIVERED":
-      return isBuyer ? "Hàng đã giao. Kiểm tra rồi bấm \"Đã nhận hàng\" để sàn chuyển tiền cho người bán." : "Hàng đã giao. Chờ người mua xác nhận.";
+      return isBuyer ? "Hàng đã giao. Kiểm tra rồi bấm \"Đã nhận hàng\" để hoàn tất đơn." : "Hàng đã giao. Chờ người mua xác nhận.";
     case "COMPLETED":
       return "Đơn đã hoàn tất. Cảm ơn bạn đã mua sắm tại REWORE.";
     case "CANCELLED":
