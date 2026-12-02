@@ -11,6 +11,7 @@ import {
 } from "@/app/lib/api";
 import { AdminShell } from "../../components/admin/AdminShell";
 import AddUserPanel from "../../components/admin/AddUserPanel";
+import ResetPasswordBox from "../../components/admin/ResetPasswordBox";
 import { notifySellerDataChanged } from "@/app/lib/seller-sync";
 
 export default function AdminSellersPage() {
@@ -20,6 +21,7 @@ export default function AdminSellersPage() {
   const [loading, setLoading] = useState(true);
   const [busySubId, setBusySubId] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [resetTarget, setResetTarget] = useState<{ userId: string; email: string } | null>(null);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
   const load = useCallback(
@@ -126,6 +128,16 @@ export default function AdminSellersPage() {
           />
         )}
 
+        {resetTarget && (
+          <ResetPasswordBox
+            key={resetTarget.userId}
+            userId={resetTarget.userId}
+            email={resetTarget.email}
+            onSuccess={(text) => setMessage({ type: "ok", text })}
+            onClose={() => setResetTarget(null)}
+          />
+        )}
+
         <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f8e5d6] text-xs uppercase tracking-wide text-[#55433d]">
@@ -135,16 +147,17 @@ export default function AdminSellersPage() {
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Trạng thái</th>
                 <th className="px-4 py-3">Gói dịch vụ</th>
+                <th className="px-4 py-3">Mật khẩu</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={5}>Đang tải...</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Đang tải...</td>
                 </tr>
               ) : sellers.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={5}>Chưa có seller nào.</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Chưa có seller nào.</td>
                 </tr>
               ) : (
                 sellers.map((seller) => {
@@ -180,6 +193,21 @@ export default function AdminSellersPage() {
                             </span>
                           )}
                         </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResetTarget({
+                              userId: seller.user?.id || seller.userId,
+                              email: seller.user?.email ?? seller.shopName,
+                            })
+                          }
+                          className="rounded-lg border border-[#dbc1b9] px-2.5 py-1 text-xs font-semibold text-[#974226] hover:bg-[#fff1e8] inline-flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">key</span>
+                          <span>Đặt lại / Xem</span>
+                        </button>
                       </td>
                     </tr>
                   );

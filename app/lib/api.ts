@@ -1258,6 +1258,16 @@ export const adminApi = {
       method: "PATCH",
       auth: true,
     }),
+  resetUserPassword: (id: string, password?: string) =>
+    apiRequest<{
+      success: true;
+      message: string;
+      data: { userId: string; email: string; temporaryPassword: string };
+    }>(`/api/admin/users/${id}/reset-password`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify(password ? { password } : {}),
+    }),
   products: (query?: AdminProductQuery) =>
     apiRequest<ApiListResponse<Product>>(
       `/api/admin/products${toQueryString({

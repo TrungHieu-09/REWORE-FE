@@ -10,6 +10,7 @@ import { PillButton } from "../../components/admin/PillButton";
 import { roleTone, sellerStatusTone, StatusBadge, userStatusTone } from "../../components/admin/StatusBadge";
 import { useAdminBadges } from "../../components/admin/useAdminBadges";
 import AddUserPanel from "../../components/admin/AddUserPanel";
+import ResetPasswordBox from "../../components/admin/ResetPasswordBox";
 import { adminApi, type Order, type Role, type SellerApplication, type User } from "../../lib/api";
 import { formatShortDate, formatVnd, initials, normalizedStatusLabel } from "../_utils";
 
@@ -447,6 +448,15 @@ export default function AdminUsersPage() {
                 </PillButton>
               </div>
             </div>
+
+            {selected.role !== "ADMIN" && (
+              <ResetPasswordBox
+                key={selected.id}
+                userId={selected.id}
+                email={selected.email}
+                onSuccess={(msg) => setToast(msg)}
+              />
+            )}
 
             {selected.role === "BUYER" && (
               <PillButton tone="green" disabled={busyId === selected.id} onClick={() => changeRole("SELLER")}>
