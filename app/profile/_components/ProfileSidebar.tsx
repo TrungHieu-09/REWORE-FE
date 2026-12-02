@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { holdsApi } from "../../lib/api";
 
-export type ProfileTab = "overview" | "bids" | "holds" | "orders" | "selling" | "reports" | "settings";
+export type ProfileTab = "overview" | "bids" | "holds" | "orders" | "reports" | "settings";
 
 interface ProfileTabNavProps {
   activeTab: ProfileTab;
@@ -29,7 +29,6 @@ export default function ProfileTabNav({ activeTab, onTabChange }: ProfileTabNavP
       count: holdCount,
     },
     { id: "orders", label: "Orders & Returns" },
-    { id: "selling", label: "Bán hàng" },
     { id: "reports", label: "Báo cáo của tôi" },
     { id: "settings", label: "Account Settings" },
   ];

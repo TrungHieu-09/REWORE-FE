@@ -176,7 +176,7 @@ export function formatRelativeStoryTime(dateIso: string): string {
 
 export function formatAuctionRemainingShort(endIso: string): string {
   const diff = new Date(endIso).getTime() - Date.now();
-  if (Number.isNaN(diff) || diff <= 0) return "Sắp kết thúc";
+  if (Number.isNaN(diff) || diff <= 0) return "Đã kết thúc";
   const mins = Math.floor(diff / 60_000);
   const hours = Math.floor(mins / 60);
   if (hours >= 24) return `Còn ${Math.floor(hours / 24)} ngày`;

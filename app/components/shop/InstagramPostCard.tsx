@@ -26,6 +26,7 @@ export interface FeedPostItem {
   priceLabel: string;
   badge: FeedPostBadge;
   badgeLabel?: string;
+  hold?: { expiresAt: string; heldByMe: boolean } | null;
   images: string[];
   isWishlist?: boolean;
   dropTime?: string;
@@ -40,9 +41,19 @@ interface InstagramPostCardProps {
   onChatSeller: () => void;
   onShare: (url: string) => void;
   onActionClick: () => void;
+  onHoldToggle?: () => void;
+  holdBusy?: boolean;
+  nowMs?: number;
   inCart: boolean;
   cartBusy: boolean;
   isOwnPost?: boolean;
+}
+
+function formatHoldMmSs(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function formatRelativeTime(iso?: string): string {
@@ -61,7 +72,7 @@ const BADGE_STYLE: Record<FeedPostBadge, { label: string; cls: string }> = {
   available: { label: "Còn hàng", cls: "bg-[#e6efd2] text-[#3d4a22]" },
   upcoming: { label: "Sắp mở bán", cls: "bg-[#556138] text-white" },
   auction: { label: "Đấu giá Live", cls: "bg-[#3b2550] text-white" },
-  held: { label: "Đang giữ 15p", cls: "bg-[#fff2de] text-[#974226]" },
+  held: { label: "Đang giữ 1h", cls: "bg-[#fff2de] text-[#974226]" },
   sold: { label: "Đã bán", cls: "bg-[#ede1d2] text-[#655d52]" },
 };
 
@@ -73,6 +84,9 @@ export default function InstagramPostCard({
   onChatSeller,
   onShare,
   onActionClick,
+  onHoldToggle,
+  holdBusy = false,
+  nowMs,
   inCart,
   cartBusy,
   isOwnPost = false,
@@ -92,6 +106,18 @@ export default function InstagramPostCard({
   const isUpcoming = item.badge === "upcoming";
   const isHeld = item.badge === "held";
   const badgeMeta = BADGE_STYLE[item.badge];
+  const holdSecondsLeft =
+    isHeld && item.hold?.expiresAt && nowMs !== undefined
+      ? Math.max(0, Math.floor((new Date(item.hold.expiresAt).getTime() - nowMs) / 1000))
+      : null;
+  const holdCountdown =
+    holdSecondsLeft !== null && holdSecondsLeft > 0 ? formatHoldMmSs(holdSecondsLeft) : null;
+  const resolvedBadgeLabel =
+    isUpcoming && item.dropTime
+      ? `Drop ${item.dropTime}`
+      : isHeld && holdCountdown
+      ? `Đang giữ · ${holdCountdown}`
+      : item.badgeLabel || badgeMeta.label;
 
   const stepSlide = (delta: -1 | 1) => {
     if (totalSlides <= 1) return;
@@ -153,8 +179,8 @@ export default function InstagramPostCard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide ${badgeMeta.cls}`}>
-            {isUpcoming && item.dropTime ? `Drop ${item.dropTime}` : badgeMeta.label}
+          <span className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold tracking-wide tabular-nums ${badgeMeta.cls}`}>
+            {resolvedBadgeLabel}
           </span>
           <Link
             href={productUrl}
@@ -367,28 +393,72 @@ export default function InstagramPostCard({
               <span>{item.isWishlist ? "Đã đặt nhắc" : "Nhắc mở bán"}</span>
             </button>
           ) : isHeld ? (
-            <Link
-              href={productUrl}
-              className="px-3.5 py-1.5 rounded-full bg-[#fff2de] text-[#974226] text-xs font-semibold hover:bg-[#feeadc] transition-colors"
-            >
-              Đang giữ
-            </Link>
+            item.hold?.heldByMe ? (
+              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                <button
+                  type="button"
+                  disabled={holdBusy}
+                  onClick={onHoldToggle}
+                  className="px-3 py-1.5 rounded-full border border-[#dbc1b9] text-[#55433d] hover:bg-[#feeadc] text-xs font-semibold tabular-nums transition-colors inline-flex items-center gap-1 disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-[15px]">timer</span>
+                  <span>
+                    {holdBusy
+                      ? "Đang xử lý..."
+                      : holdCountdown
+                      ? `Huỷ giữ · ${holdCountdown}`
+                      : "Huỷ giữ"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onChatSeller}
+                  className="px-3.5 py-1.5 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold transition-colors inline-flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[15px]">chat</span>
+                  <span>Mua ngay</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="px-3.5 py-1.5 rounded-full border border-[#dbc1b9] bg-[#f4ece6] text-[#786a60] text-xs font-semibold tabular-nums cursor-not-allowed opacity-80 inline-flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-[15px]">lock_clock</span>
+                <span>{holdCountdown ? `Đang có người giữ · ${holdCountdown}` : "Đang có người giữ"}</span>
+              </button>
+            )
           ) : (
-            <button
-              type="button"
-              disabled={cartBusy}
-              onClick={() => (inCart ? router.push("/cart") : onAddToCart())}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1 disabled:opacity-60 ${
-                inCart
-                  ? "bg-[#e6efd2] text-[#3d4a22] hover:bg-[#dae9b5]"
-                  : "bg-[#974226] hover:bg-[#7a3320] text-white"
-              }`}
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                {inCart ? "check" : "shopping_bag"}
-              </span>
-              <span>{cartBusy ? "Đang thêm..." : inCart ? "Xem giỏ" : "Thêm vào giỏ"}</span>
-            </button>
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              {onHoldToggle && (
+                <button
+                  type="button"
+                  disabled={holdBusy}
+                  onClick={onHoldToggle}
+                  className="px-3 py-1.5 rounded-full border border-[#556138] text-[#556138] hover:bg-[#f2f6e6] text-xs font-semibold transition-colors inline-flex items-center gap-1 disabled:opacity-60"
+                >
+                  <span className="material-symbols-outlined text-[15px]">timer</span>
+                  <span>{holdBusy ? "Đang giữ..." : "Giữ hàng"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={cartBusy}
+                onClick={() => (inCart ? router.push("/cart") : onAddToCart())}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1 disabled:opacity-60 ${
+                  inCart
+                    ? "bg-[#e6efd2] text-[#3d4a22] hover:bg-[#dae9b5]"
+                    : "bg-[#974226] hover:bg-[#7a3320] text-white"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]">
+                  {inCart ? "check" : "shopping_bag"}
+                </span>
+                <span>{cartBusy ? "Đang thêm..." : inCart ? "Xem giỏ" : "Thêm vào giỏ"}</span>
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -423,7 +493,7 @@ export default function InstagramPostCard({
             href={productUrl}
             className="font-semibold text-[#974226] hover:underline inline-flex items-center gap-0.5"
           >
-            <span>Chi tiết &amp; Giữ món 15p</span>
+            <span>Chi tiết</span>
             <span className="material-symbols-outlined text-[14px]">chevron_right</span>
           </Link>
         </div>

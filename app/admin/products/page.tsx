@@ -31,7 +31,7 @@ const productImage = (product: Product) => (product.images?.[0] ? apiAssetUrl(pr
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [tab, setTab] = useState<ProductTab>("PENDING_REVIEW");
+  const [tab, setTab] = useState<ProductTab>("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");

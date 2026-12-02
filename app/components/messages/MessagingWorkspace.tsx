@@ -449,12 +449,24 @@ export default function MessagingWorkspace({
                     {AVAILABILITY_LABEL[product.availabilityStatus] ?? product.availabilityStatus}
                   </p>
                 </div>
-                <Link
-                  href={`/products/${product.id}`}
-                  className="text-xs font-semibold text-[#974226] hover:underline shrink-0"
-                >
-                  Xem sản phẩm
-                </Link>
+                <div className="flex items-center gap-2 shrink-0">
+                  {detail.role === "buyer" &&
+                    product.status === "ACTIVE" &&
+                    (product.availabilityStatus === "available" || product.availabilityStatus === "held") && (
+                      <Link
+                        href={`/checkout?productId=${encodeURIComponent(product.id)}`}
+                        className="px-3 py-1.5 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-semibold transition-colors"
+                      >
+                        Mua ngay
+                      </Link>
+                    )}
+                  <Link
+                    href={`/products/${product.id}`}
+                    className="text-xs font-semibold text-[#974226] hover:underline shrink-0"
+                  >
+                    Xem sản phẩm
+                  </Link>
+                </div>
               </div>
             )}
 

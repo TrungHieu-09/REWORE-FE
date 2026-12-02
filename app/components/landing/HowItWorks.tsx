@@ -1,7 +1,7 @@
 export default function HowItWorks() {
   const steps = [
     { id: "step-discover", num: "01", icon: "search", title: "Khám phá", desc: "Xem đồ 2hand mới đăng và các phiên đấu giá. Lọc theo loại, hãng và tình trạng.", link: "/shop", linkText: "Xem đồ mới" },
-    { id: "step-secure", num: "02", icon: "lock", title: "Giữ chỗ", desc: "Giữ hàng 15 phút để nhắn tin chốt đơn, hoặc đặt giá ở các phiên đấu giá. Tiền được sàn giữ đến khi bạn nhận hàng.", link: "/auctions", linkText: "Xem đấu giá" },
+    { id: "step-secure", num: "02", icon: "lock", title: "Giữ chỗ", desc: "Giữ hàng 1 giờ để nhắn tin chốt đơn, hoặc đặt giá ở các phiên đấu giá. Tiền được sàn giữ đến khi bạn nhận hàng.", link: "/auctions", linkText: "Xem đấu giá" },
     { id: "step-trade", num: "03", icon: "handshake", title: "Giao dịch", desc: "Mua bán an tâm với điểm uy tín. Mỗi đơn hoàn tất thành công đều được cộng điểm.", link: "#trust", linkText: "Xem điểm uy tín" },
   ];
 

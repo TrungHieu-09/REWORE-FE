@@ -181,7 +181,7 @@ export default function WishlistPage() {
                   Escrow Priority — {buyerScore >= 50 ? "Verified Eligible" : "Standard Tier"}
                 </h4>
                 <span className="inline-flex items-center gap-1 text-[11px] bg-[#dae9b5] text-[#151f01] font-semibold px-2 py-0.5 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#556138]"></span> 15-Minute Hold Enabled
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#556138]"></span> 1-Hour Hold Enabled
                 </span>
               </div>
               <p className="font-body-md text-xs text-[#55433d] mt-0.5">

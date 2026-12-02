@@ -33,7 +33,7 @@ export default function Hero() {
           </div>
           <div className="stat-divider" />
           <div className="stat">
-            <span className="stat-num">15 phút</span>
+            <span className="stat-num">1 giờ</span>
             <span className="stat-label">Giữ hàng để chốt đơn</span>
           </div>
           <div className="stat-divider" />

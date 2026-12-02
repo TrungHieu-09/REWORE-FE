@@ -1,13 +1,16 @@
 "use client";
 
-import { Suspense, useState, useEffect, useRef, useMemo } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
 import {
   ApiError,
+  apiAssetUrl,
   auctionsApi,
   bidsApi,
+  conversationsApi,
   sellerDisplayName,
   type Auction,
   type Bid,
@@ -65,7 +68,9 @@ function useCountdown(targetIso?: string) {
 }
 
 function LiveAuctionContent() {
-  const { isLoggedIn } = useAuth();
+  const router = useRouter();
+  const { isLoggedIn, user } = useAuth();
+  const userId = user?.id;
   const searchParams = useSearchParams();
   const requestedAuctionId = searchParams.get("id");
   const [activeThumb, setActiveThumb] = useState(0);
@@ -75,7 +80,37 @@ function LiveAuctionContent() {
   const [bidPlaced, setBidPlaced] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
+  const finalizedSyncRef = useRef<string | null>(null);
+  const winnerRedirectRef = useRef<string | null>(null);
+
+  const openAuctionChat = useCallback(
+    async (target: Auction) => {
+      setChatBusy(true);
+      try {
+        const isSellerViewing = Boolean(userId && userId === target.sellerId);
+        if (isSellerViewing && target.winnerId) {
+          const res = await conversationsApi.start({
+            buyerId: target.winnerId,
+            productId: target.productId,
+          });
+          router.push(`/seller/messages?c=${encodeURIComponent(res.data.id)}`);
+        } else {
+          const res = await conversationsApi.start({
+            sellerId: target.sellerId,
+            productId: target.productId,
+          });
+          router.push(`/messages?c=${encodeURIComponent(res.data.id)}`);
+        }
+      } catch (err) {
+        setMessage(err instanceof ApiError ? err.message : "Không thể mở trang nhắn tin.");
+      } finally {
+        setChatBusy(false);
+      }
+    },
+    [router, userId]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -120,25 +155,28 @@ function LiveAuctionContent() {
     };
   }, [requestedAuctionId]);
 
-  // Cập nhật lịch sử bid gần như realtime bằng GET /api/bids/auction/:id (5 giây/lần)
+  // Cập nhật lịch sử bid & trạng thái phiên gần như realtime (5 giây/lần)
   useEffect(() => {
     if (!auction?.id || auction.status !== "LIVE") return;
     let cancelled = false;
     const auctionId = auction.id;
 
     const refresh = () => {
-      bidsApi
-        .forAuction(auctionId, { limit: 20 })
-        .then((res) => {
-          if (cancelled || !res.data?.length) return;
-          const latest = res.data.map(mapBid);
+      Promise.allSettled([
+        bidsApi.forAuction(auctionId, { limit: 20 }),
+        auctionsApi.get(auctionId),
+      ]).then(([bidRes, auctionRes]) => {
+        if (cancelled) return;
+        if (bidRes.status === "fulfilled" && bidRes.value.data?.length) {
+          const latest = bidRes.value.data.map(mapBid);
           setBids(latest);
-          const top = Math.max(...res.data.map((bid) => bid.amount));
+          const top = Math.max(...bidRes.value.data.map((bid) => bid.amount));
           setBidAmount((current) => Math.max(current, top + (auction.minIncrement ?? 0)));
-        })
-        .catch(() => {
-          /* giữ dữ liệu cũ nếu lần poll này lỗi */
-        });
+        }
+        if (auctionRes.status === "fulfilled") {
+          setAuction(auctionRes.value.data);
+        }
+      });
     };
 
     const timer = setInterval(refresh, 5000);
@@ -150,7 +188,7 @@ function LiveAuctionContent() {
 
   const thumbnails = useMemo(() => {
     const images = auction?.product?.images?.filter(Boolean) ?? [];
-    return images;
+    return images.map((img) => apiAssetUrl(img));
   }, [auction]);
 
   const productName = auction?.product?.title ?? "Live auction";
@@ -161,8 +199,45 @@ function LiveAuctionContent() {
   const currentBid = Math.max(auction?.currentBid ?? 0, bids[0]?.amount ?? 0);
   const watching = auction?._count?.bids ?? bids.length;
   const { display: timeDisplay, seconds } = useCountdown(auction?.endTime);
-  const isEndingSoon = seconds <= 30;
-  const isLiveAuction = auction?.status === "LIVE";
+  const isEndingSoon = auction?.status === "LIVE" && seconds <= 30;
+  const isLiveAuction = auction?.status === "LIVE" && seconds > 0;
+  const isEnded = auction?.status === "ENDED" || (auction?.status === "LIVE" && seconds === 0);
+  const isCancelled = auction?.status === "CANCELLED";
+  const isUpcoming = auction?.status === "UPCOMING";
+  const isOwnAuction = Boolean(auction && user?.id && user.id === auction.sellerId);
+  const isWinner = Boolean(auction?.status === "ENDED" && auction.winnerId && user?.id === auction.winnerId);
+
+  // Tự đồng bộ BE để chốt winner & tạo đơn khi đếm ngược về 00:00
+  useEffect(() => {
+    if (!auction?.id || auction.status !== "LIVE" || seconds > 0) return;
+    if (finalizedSyncRef.current === auction.id) return;
+    finalizedSyncRef.current = auction.id;
+
+    const timer = window.setTimeout(() => {
+      auctionsApi
+        .get(auction.id)
+        .then((res) => {
+          setAuction(res.data);
+          if (res.data.bids?.length) setBids(res.data.bids.map(mapBid));
+        })
+        .catch(() => undefined);
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [auction?.id, auction?.status, seconds]);
+
+  // Nếu user là người thắng đấu giá -> tự tạo hội thoại & chuyển sang /messages
+  useEffect(() => {
+    if (!isWinner || !auction?.id) return;
+    if (winnerRedirectRef.current === auction.id) return;
+    winnerRedirectRef.current = auction.id;
+
+    const timer = window.setTimeout(() => {
+      void openAuctionChat(auction);
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [isWinner, auction, openAuctionChat]);
 
   async function quickBid(increment: number) {
     await placeBid(currentBid + increment);
@@ -191,13 +266,25 @@ function LiveAuctionContent() {
     <div className="la-root">
       <div className="la-topbar">
         <nav className="la-breadcrumb">
-          <a href="/auctions" className="la-bc-link">Auctions</a>
+          <Link href="/auctions" className="la-bc-link">Auctions</Link>
           <span className="la-bc-sep">›</span>
           <span className="la-bc-cur">{productName}</span>
         </nav>
         <div className={`la-live-pill${isEndingSoon ? " ending" : ""}`}>
           <span className="la-live-dot" />
-          {loading ? "CONNECTING" : isLiveAuction ? (isEndingSoon ? "ENDING SOON" : "LIVE · CONNECTED") : "NO LIVE AUCTION"}
+          {loading
+            ? "CONNECTING"
+            : isLiveAuction
+            ? isEndingSoon
+              ? "ENDING SOON"
+              : "LIVE · CONNECTED"
+            : isUpcoming
+            ? "UPCOMING"
+            : isEnded
+            ? "ENDED"
+            : isCancelled
+            ? "CANCELLED"
+            : "NO LIVE AUCTION"}
         </div>
       </div>
 
@@ -299,7 +386,12 @@ function LiveAuctionContent() {
 
           <div className="la-quick-bids">
             {[minIncrement, minIncrement * 2, minIncrement * 5].map((inc, index) => (
-              <button key={`${inc}-${index}`} className="la-quick-btn" onClick={() => quickBid(inc)} disabled={!auction}>
+              <button
+                key={`${inc}-${index}`}
+                className="la-quick-btn"
+                onClick={() => quickBid(inc)}
+                disabled={!isLiveAuction || isOwnAuction}
+              >
                 + {fmt(inc)}
               </button>
             ))}
@@ -314,19 +406,77 @@ function LiveAuctionContent() {
               onChange={(e) => setBidAmount(Number(e.target.value))}
               min={currentBid + minIncrement}
               step={minIncrement}
+              disabled={!isLiveAuction || isOwnAuction}
             />
           </div>
 
           <button
             className="la-place-bid-btn"
             onClick={() => placeBid()}
-            disabled={!auction || bidAmount < currentBid + minIncrement}
+            disabled={!isLiveAuction || isOwnAuction || bidAmount < currentBid + minIncrement}
           >
-            Place Bid
-            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>arrow_forward</span>
+            {isOwnAuction
+              ? "Phiên đấu giá của shop bạn"
+              : isEnded
+              ? "Phiên đấu giá đã kết thúc"
+              : isCancelled
+              ? "Phiên đấu giá đã bị hủy"
+              : isUpcoming
+              ? "Phiên chưa bắt đầu"
+              : "Place Bid"}
+            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
+              {isLiveAuction && !isOwnAuction ? "arrow_forward" : "lock"}
+            </span>
           </button>
 
-          {!isEndingSoon && (
+          {isWinner && auction && (
+            <div className="mt-4 rounded-2xl border border-[#556138]/30 bg-[#f2f6e6] p-4 space-y-2.5 text-left">
+              <p className="text-sm font-bold text-[#3d4a22]">
+                🎉 Chúc mừng! Bạn đã thắng phiên đấu giá với giá {fmt(currentBid)}!
+              </p>
+              <p className="text-xs text-[#55433d]">
+                Hệ thống đang chuyển bạn sang trang nhắn tin với shop <strong>{sellerName}</strong> để trao đổi &amp; nhận hàng...
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={chatBusy}
+                  onClick={() => void openAuctionChat(auction)}
+                  className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60"
+                >
+                  {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với shop ngay"}
+                </button>
+                <Link
+                  href="/profile#orders"
+                  className="px-4 py-2 rounded-full border border-[#dbc1b9] bg-white text-[#231a11] text-xs font-semibold hover:bg-[#fff8f5]"
+                >
+                  Xem đơn thắng đấu giá
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {auction?.status === "ENDED" && !isWinner && (
+            <div className="mt-4 rounded-2xl border border-[#dbc1b9] bg-[#fff8f5] p-4 space-y-2 text-left">
+              <p className="text-xs font-semibold text-[#55433d]">
+                {auction.winnerId
+                  ? "Phiên đấu giá đã kết thúc và đã xác định người thắng."
+                  : "Phiên đấu giá đã kết thúc (chưa có lượt đặt giá nào)."}
+              </p>
+              {isOwnAuction && auction.winnerId && (
+                <button
+                  type="button"
+                  disabled={chatBusy}
+                  onClick={() => void openAuctionChat(auction)}
+                  className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60"
+                >
+                  {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với người thắng"}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!isEndingSoon && isLiveAuction && !isOwnAuction && (
             <p className="la-reset-note">Bids are validated by the backend against the live current bid.</p>
           )}
         </main>

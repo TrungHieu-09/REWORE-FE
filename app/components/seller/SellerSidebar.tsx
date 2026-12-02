@@ -16,6 +16,7 @@ const navItems = [
   { icon: "account_balance_wallet", label: "Ví của tôi", href: "/seller/wallet" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
+  { icon: "workspace_premium", label: "Premium", href: "/seller/premium" },
   { icon: "settings", label: "Settings", href: "/seller/settings" },
 ];
 
@@ -26,7 +27,9 @@ export default function SellerSidebar() {
   const { profile, stats } = useSellerShop();
   const shopName = profile?.shopName ?? user?.sellerShopName ?? "Cửa hàng của tôi";
   const isApproved = !profile || profile.status === "APPROVED";
-  const isPremium = user?.sellerSubscriptionPlan === "PREMIUM";
+  const isPremium =
+    user?.sellerSubscriptionPlan === "PREMIUM" ||
+    profile?.subscriptionPlan === "PREMIUM";
   const counts: Record<string, number> = {
     orders: stats?.orders.byStatus.PENDING ?? 0,
     messages: unreadMessages,
@@ -64,7 +67,13 @@ export default function SellerSidebar() {
             <span className="text-[11px] font-semibold text-[#556138] flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#556138] inline-block" />
               {isApproved ? "Đang bán" : "Chờ duyệt"}
-              <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${isPremium ? "bg-[#974226] text-white" : "bg-[#ede1d2] text-[#55433d]"}`}>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                  isPremium
+                    ? "bg-[#974226] text-white"
+                    : "bg-[#ede1d2] text-[#55433d]"
+                }`}
+              >
                 {isPremium ? "PREMIUM" : "FREE"}
               </span>
             </span>

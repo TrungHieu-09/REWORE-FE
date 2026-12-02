@@ -74,6 +74,12 @@ export default function FacebookStoryViewer({
   const [replies, setReplies] = useState<StoryInsightReply[]>([]);
   const [floatingBursts, setFloatingBursts] = useState<FloatingReactionBurst[]>([]);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const burstCounterRef = useRef(0);
   const viewedSentRef = useRef<Set<string>>(new Set());
@@ -313,8 +319,27 @@ export default function FacebookStoryViewer({
 
   const auction = currentStory.auction;
   const dropProduct = currentStory.product;
+  const isAuctionCancelled = auction?.status === "CANCELLED";
+  const isAuctionEnded = Boolean(
+    currentStory.storyType === "AUCTION_PROMO" &&
+      auction &&
+      !isAuctionCancelled &&
+      (auction.status === "ENDED" || new Date(auction.endTime).getTime() <= nowMs)
+  );
   const isLiveAuction =
-    currentStory.storyType === "AUCTION_PROMO" && auction?.status === "LIVE";
+    currentStory.storyType === "AUCTION_PROMO" &&
+    auction?.status === "LIVE" &&
+    !isAuctionEnded;
+  const storySublabel =
+    currentStory.storyType === "AUCTION_PROMO" && auction
+      ? isAuctionEnded
+        ? "PHIÊN ĐÃ KẾT THÚC"
+        : isAuctionCancelled
+        ? "ĐẤU GIÁ ĐÃ HỦY"
+        : isLiveAuction
+        ? "LIVE AUCTION"
+        : "SẮP ĐẤU GIÁ"
+      : currentStory.sublabel;
 
   return (
     <div
@@ -590,7 +615,7 @@ export default function FacebookStoryViewer({
                 </div>
                 <p className="text-[11px] text-white/75">
                   {formatRelativeStoryTime(currentStory.createdAt)}
-                  {currentStory.sublabel ? ` · ${currentStory.sublabel}` : ""}
+                  {storySublabel ? ` · ${storySublabel}` : ""}
                 </p>
               </div>
             </button>
@@ -818,14 +843,26 @@ export default function FacebookStoryViewer({
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
                         isLiveAuction
                           ? "bg-[#c2410c] text-white"
+                          : isAuctionEnded || isAuctionCancelled
+                          ? "bg-white/15 text-white/80"
                           : "bg-white/20 text-white"
                       }`}
                     >
                       {isLiveAuction && <span className="sp-live-dot" />}
-                      {isLiveAuction ? "ĐẤU GIÁ LIVE" : "SẮP ĐẤU GIÁ"}
+                      {isAuctionCancelled
+                        ? "PHIÊN ĐÃ HỦY"
+                        : isAuctionEnded
+                        ? "PHIÊN ĐÃ KẾT THÚC"
+                        : isLiveAuction
+                        ? "ĐẤU GIÁ LIVE"
+                        : "SẮP ĐẤU GIÁ"}
                     </span>
                     <span className="text-[11px] font-bold text-[#ffb59e] tabular-nums">
-                      {formatAuctionRemainingShort(auction.endTime)}
+                      {isAuctionCancelled
+                        ? "Đã hủy"
+                        : isAuctionEnded
+                        ? "Đã kết thúc"
+                        : formatAuctionRemainingShort(auction.endTime)}
                     </span>
                   </div>
 
@@ -853,19 +890,26 @@ export default function FacebookStoryViewer({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      navigateFromSticker(
-                        currentStory.ctaHref ||
-                          `/auctions/live?id=${encodeURIComponent(auction.id)}`
-                      )
-                    }
-                    className="w-full py-2.5 px-4 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors shadow-lg"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">gavel</span>
-                    <span>{currentStory.ctaText || "Vào phòng đấu giá ngay"}</span>
-                  </button>
+                  {isAuctionEnded || isAuctionCancelled ? (
+                    <div className="w-full py-2.5 px-4 rounded-xl bg-white/12 text-white/80 text-xs font-bold flex items-center justify-center gap-1.5 border border-white/10">
+                      <span className="material-symbols-outlined text-[16px]">event_busy</span>
+                      <span>{isAuctionCancelled ? "Phiên đấu giá đã hủy" : "Phiên đã kết thúc"}</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigateFromSticker(
+                          currentStory.ctaHref ||
+                            `/auctions/live?id=${encodeURIComponent(auction.id)}`
+                        )
+                      }
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors shadow-lg"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">gavel</span>
+                      <span>{currentStory.ctaText || "Vào phòng đấu giá ngay"}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

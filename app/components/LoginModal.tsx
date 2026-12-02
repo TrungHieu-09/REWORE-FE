@@ -50,12 +50,12 @@ export default function LoginModal({ isOpen, onClose, actionSource }: LoginModal
           </h3>
           <p className="font-body-md text-sm text-[#55433d] leading-relaxed">
             {actionSource === "hold"
-              ? "Verified members receive 15-minute escrow hold privileges to reserve one-of-a-kind vintage items."
+              ? "Verified members receive 1-hour escrow hold privileges to reserve one-of-a-kind vintage items."
               : actionSource === "sell"
               ? "Đăng nhập hoặc đăng ký để mở shop và đăng bán đồ của bạn."
               : actionSource === "wishlist"
               ? "Lưu món bạn thích vào danh sách yêu thích để xem lại sau."
-              : "Đăng nhập để giữ hàng 15 phút, lưu danh sách yêu thích và đặt giá đấu giá."}
+              : "Đăng nhập để giữ hàng 1 giờ, lưu danh sách yêu thích và đặt giá đấu giá."}
           </p>
         </div>
 

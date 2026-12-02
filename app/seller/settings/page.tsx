@@ -5,7 +5,6 @@ import { useState } from "react";
 import { ApiError, sellerApi, type SellerShopProfile, type UpdateSellerShopPayload } from "../../lib/api";
 import { useSellerShop } from "../../components/seller/SellerShopProvider";
 import BankSelect from "../../components/BankSelect";
-import SellerPlanCard from "../../components/seller/SellerPlanCard";
 
 type FormState = {
   shopName: string;
@@ -42,7 +41,19 @@ export default function SellerSettingsPage() {
         <span className="text-[#231a11] font-semibold">Store Settings</span>
       </div>
 
-      <SellerPlanCard />
+      <div className="bg-white rounded-2xl border border-[#231a11]/[0.08] p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_8px_28px_rgba(35,26,17,0.04)]">
+        <div>
+          <p className="text-sm font-bold text-[#231a11]">Gói Seller Premium</p>
+          <p className="text-xs text-[#655d52]">Quản lý gói, chuyển khoản VietQR, gói tự kích hoạt khi sàn nhận được tiền (mục Premium).</p>
+        </div>
+        <Link
+          href="/seller/premium"
+          className="px-4 py-2 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold transition-colors inline-flex items-center gap-1.5"
+        >
+          <span className="material-symbols-outlined text-[16px]">workspace_premium</span>
+          <span>Mở trang Premium</span>
+        </Link>
+      </div>
 
       <div className="bg-white rounded-2xl border border-[#231a11]/[0.08] p-6 sm:p-8 shadow-[0_8px_28px_rgba(35,26,17,0.04)]">
         <h1 className="text-2xl font-bold text-[#231a11] mb-2" style={{ fontFamily: "'Playfair Display', serif" }}>

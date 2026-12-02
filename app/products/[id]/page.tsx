@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { categoryLabel } from "@/app/lib/categories";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
 import LoginModal from "../../components/LoginModal";
 import { useAuth } from "../../context/AuthContext";
+import { notifySellerDataChanged, useSellerSync } from "../../lib/seller-sync";
 import {
   ApiError,
   apiAssetUrl,
@@ -61,6 +62,18 @@ export default function ProductDetailPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [modalSource, setModalSource] = useState("general");
+  const expiredSyncRef = useRef<string | null>(null);
+
+  const reloadProduct = useCallback(async () => {
+    if (!productId) return;
+    try {
+      const res = await productsApi.get(productId);
+      setProduct(res.data);
+      setNowMs(Date.now());
+    } catch {
+      // keep the current view
+    }
+  }, [productId]);
 
   useEffect(() => {
     if (!productId) return;
@@ -107,6 +120,8 @@ export default function ProductDetailPage() {
     return () => window.clearInterval(timer);
   }, [product?.hold]);
 
+  useSellerSync(reloadProduct, Boolean(productId));
+
   const images = useMemo(() => {
     if (!product?.images?.length) return [];
     return product.images.map((img) => apiAssetUrl(img));
@@ -115,12 +130,26 @@ export default function ProductDetailPage() {
   const mainImage = images[activeImage] || images[0] || "";
   const sellerName = product ? sellerDisplayName(product.seller) : "REWORE Seller";
   const isOwn = Boolean(product && user?.id === product.sellerId);
-  const heldByMe = Boolean(product?.hold?.heldByMe);
-  const heldByOther = Boolean(product?.hold && !product.hold.heldByMe);
   const holdSecondsLeft = product?.hold ? Math.max(0, Math.floor((new Date(product.hold.expiresAt).getTime() - nowMs) / 1000)) : 0;
-  const canHold = product?.status === "ACTIVE" && product?.availabilityStatus === "available";
-  const canBuy = !isOwn && (canHold || (heldByMe && holdSecondsLeft > 0));
+  const heldByMe = Boolean(product?.hold?.heldByMe && holdSecondsLeft > 0);
+  const heldByOther = Boolean(
+    (product?.availabilityStatus === "held" && !heldByMe) ||
+      (product?.hold && !product.hold.heldByMe && holdSecondsLeft > 0)
+  );
+  const canHold = product?.status === "ACTIVE" && product?.availabilityStatus === "available" && !heldByOther;
+  const canBuy = !isOwn && (canHold || heldByMe);
   const isAuction = product?.status === "AUCTION";
+
+  const holdExpiresAt = product?.hold?.expiresAt ?? null;
+  useEffect(() => {
+    if (!holdExpiresAt || holdSecondsLeft > 0) return;
+    if (expiredSyncRef.current === holdExpiresAt) return;
+    expiredSyncRef.current = holdExpiresAt;
+    const timer = window.setTimeout(() => {
+      void reloadProduct();
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [holdExpiresAt, holdSecondsLeft, reloadProduct]);
 
   const toggleWishlist = async () => {
     if (!product) return;
@@ -171,26 +200,6 @@ export default function ProductDetailPage() {
     }
   };
 
-  const reloadProduct = async () => {
-    if (!product) return;
-    try {
-      const res = await productsApi.get(product.id);
-      setProduct(res.data);
-    } catch {
-      // keep the current view
-    }
-  };
-
-  const buyNow = () => {
-    if (!product) return;
-    if (!isLoggedIn) {
-      setModalSource("hold");
-      setLoginModalOpen(true);
-      return;
-    }
-    router.push(`/checkout?productId=${product.id}`);
-  };
-
   const holdProduct = async () => {
     if (!product) return;
     if (!isLoggedIn) {
@@ -203,8 +212,19 @@ export default function ProductDetailPage() {
     setMessage("");
     try {
       const res = await holdsApi.create(product.id);
-      setMessage(res.message);
+      setMessage(`${res.message}. Đang chuyển sang trang nhắn tin với chủ shop...`);
       await reloadProduct();
+      notifySellerDataChanged();
+      try {
+        const convRes = await conversationsApi.start({
+          sellerId: product.sellerId,
+          productId: product.id,
+        });
+        router.push(`/messages?c=${encodeURIComponent(convRes.data.id)}`);
+        return;
+      } catch {
+        // Giữ hàng đã thành công; nếu chưa mở được chat thì giữ lại trạng thái đã giữ trên trang.
+      }
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể giữ hàng.");
       await reloadProduct();
@@ -223,6 +243,7 @@ export default function ProductDetailPage() {
       if (hold) {
         const res = await holdsApi.release(hold.id);
         setMessage(res.message);
+        notifySellerDataChanged();
       }
       await reloadProduct();
     } catch (err) {
@@ -485,25 +506,57 @@ export default function ProductDetailPage() {
                         </div>
                       )}
                       {heldByOther && (
-                        <div className="p-3 rounded-2xl bg-[#f2dfd1]/60 border border-[#dbc1b9] text-xs text-[#55433d]">
-                          Món này đang được người khác giữ. Quay lại sau ít phút, nếu họ không mua món sẽ được mở lại.
+                        <div className="p-3 rounded-2xl bg-[#f2dfd1]/60 border border-[#dbc1b9] text-xs text-[#55433d] flex items-center justify-between gap-3">
+                          <span>
+                            Món này đang được người dùng khác giữ trong tối đa 1 giờ. Khi hết thời gian hoặc người giữ huỷ, nút giữ hàng sẽ mở lại.
+                          </span>
+                          {holdSecondsLeft > 0 && (
+                            <span className="px-2.5 py-1 rounded-full bg-white text-[#974226] font-mono font-bold shrink-0">
+                              {String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:{String(holdSecondsLeft % 60).padStart(2, "0")}
+                            </span>
+                          )}
                         </div>
                       )}
 
                       <div className="flex gap-3 pt-2">
                         <button
-                          disabled={!canBuy}
-                          onClick={buyNow}
-                          className="flex-1 py-3 bg-[#974226] text-white rounded-full font-label-md text-xs font-semibold hover:bg-[#b65a3c] transition-all disabled:opacity-50 shadow-sm flex items-center justify-center gap-2"
+                          disabled={
+                            isOwn ||
+                            heldByOther ||
+                            holdBusy ||
+                            (!heldByMe && !canHold)
+                          }
+                          onClick={() => {
+                            if (heldByMe) {
+                              void startChat();
+                            } else if (canHold) {
+                              void holdProduct();
+                            }
+                          }}
+                          className={`flex-1 py-3 rounded-full font-label-md text-xs font-semibold transition-all shadow-sm flex items-center justify-center gap-2 ${
+                            heldByOther
+                              ? "border border-[#dbc1b9] bg-[#f4ece6] text-[#786a60] cursor-not-allowed opacity-80"
+                              : "bg-[#974226] text-white hover:bg-[#b65a3c] disabled:opacity-50"
+                          }`}
                         >
-                          <span className="material-symbols-outlined text-base">lock</span>
+                          <span className="material-symbols-outlined text-base">
+                            {heldByOther
+                              ? "lock_clock"
+                              : heldByMe
+                              ? "shopping_cart_checkout"
+                              : "timer"}
+                          </span>
                           <span>
                             {isOwn
                               ? "Sản phẩm của bạn"
-                              : canBuy
-                              ? "Mua ngay (Bảo vệ Escrow)"
+                              : holdBusy
+                              ? "Đang giữ hàng..."
+                              : heldByMe
+                              ? "Mua ngay"
                               : heldByOther
-                              ? "Đang được người khác giữ"
+                              ? "Đang có người giữ"
+                              : canHold
+                              ? "Giữ hàng"
                               : "Đã bán hết"}
                           </span>
                         </button>
@@ -520,16 +573,6 @@ export default function ProductDetailPage() {
 
                       {!isOwn && (
                         <div className="flex gap-3">
-                          {canHold && (
-                            <button
-                              disabled={holdBusy}
-                              onClick={holdProduct}
-                              className="flex-1 py-2.5 border border-[#556138] text-[#556138] rounded-full font-label-md text-xs font-semibold hover:bg-[#f2f6e6] transition-all disabled:opacity-50 flex items-center justify-center gap-1.5"
-                            >
-                              <span className="material-symbols-outlined text-base">timer</span>
-                              <span>{holdBusy ? "Đang giữ..." : "Giữ hàng"}</span>
-                            </button>
-                          )}
                           {heldByMe && (
                             <button
                               disabled={holdBusy}

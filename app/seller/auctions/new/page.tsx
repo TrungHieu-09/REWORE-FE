@@ -9,8 +9,9 @@ import {
   ApiError,
   auctionsApi,
   productsApi,
-
+  sellerSubscriptionApi,
   type Product,
+  type SellerSubscriptionData,
 } from "../../../lib/api";
 import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
@@ -45,6 +46,7 @@ export default function NewSellerAuctionPage() {
   const [form, setForm] = useState<AuctionForm>(emptyForm);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [products, setProducts] = useState<Product[]>([]);
+  const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -52,7 +54,10 @@ export default function NewSellerAuctionPage() {
 
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
-  const isPremiumPlan = user?.sellerSubscriptionPlan === "PREMIUM";
+  const isPremiumPlan = sub ? sub.effectivePlan === "PREMIUM" : user?.sellerSubscriptionPlan === "PREMIUM";
+  const auctionLimit = sub?.monthlyAuctionLimit ?? 4;
+  const auctionsUsed = sub?.monthlyAuctionsUsed ?? 0;
+  const auctionLimitReached = isPremiumPlan && auctionLimit > 0 && auctionsUsed >= auctionLimit;
   const selectableProducts = useMemo(
     () => products.filter((product) => product.status === "ACTIVE" && product.availabilityStatus === "available"),
     [products]
@@ -66,8 +71,11 @@ export default function NewSellerAuctionPage() {
       setLoading(true);
       setMessage("");
 
-      Promise.allSettled([productsApi.list({ sellerId: user.id, limit: 80, sortBy: "newest" })])
-        .then(([productResult]) => {
+      Promise.allSettled([
+        productsApi.list({ sellerId: user.id, limit: 80, sortBy: "newest" }),
+        sellerSubscriptionApi.get(),
+      ])
+        .then(([productResult, subResult]) => {
           if (cancelled) return;
 
           if (productResult.status === "fulfilled") {
@@ -75,6 +83,10 @@ export default function NewSellerAuctionPage() {
           } else {
             setProducts([]);
             setMessage(productResult.reason instanceof ApiError ? productResult.reason.message : "Không tải được sản phẩm của shop.");
+          }
+
+          if (subResult.status === "fulfilled") {
+            setSub(subResult.value.data);
           }
         })
         .finally(() => {
@@ -168,12 +180,28 @@ export default function NewSellerAuctionPage() {
                 </div>
               </header>
 
-              {!isPremiumPlan && (
+              {!isPremiumPlan ? (
                 <div className="mb-4 rounded-2xl border border-[#f3cca0] bg-[#fff2de] px-5 py-4 text-sm text-[#7b4a10] flex flex-wrap items-center justify-between gap-3">
-                  <span>Shop đang ở gói <strong>FREE</strong> nên chưa thể mở đấu giá. Hãy nâng cấp gói <strong>PREMIUM</strong> trong Cài đặt shop rồi quay lại tạo phiên.</span>
-                  <Link href="/seller/settings" className="font-semibold text-[#974226] hover:underline">
+                  <span>Shop đang ở gói <strong>FREE</strong> nên chưa thể mở đấu giá. Vui lòng nâng cấp <strong>PREMIUM</strong> (tối đa 4 phiên/tháng) trước khi tạo.</span>
+                  <Link href="/seller/premium" className="font-semibold text-[#974226] hover:underline">
                     Nâng cấp Premium →
                   </Link>
+                </div>
+              ) : (
+                <div
+                  className={`mb-4 rounded-2xl border px-5 py-3.5 text-sm flex flex-wrap items-center justify-between gap-3 ${
+                    auctionLimitReached
+                      ? "border-[#e7b2aa] bg-[#ffdad6]/50 text-[#93000a]"
+                      : "border-[#becc9b] bg-[#f2f6e6] text-[#3d4a22]"
+                  }`}
+                >
+                  <span>
+                    Hạn mức đấu giá gói <strong>PREMIUM</strong> tháng này:{" "}
+                    <strong className="tabular-nums">{auctionsUsed}/{auctionLimit} phiên</strong>
+                    {auctionLimitReached
+                      ? " — Bạn đã dùng hết lượt đấu giá tháng này."
+                      : ` (còn lại ${Math.max(0, auctionLimit - auctionsUsed)} phiên).`}
+                  </span>
                 </div>
               )}
 
@@ -238,7 +266,12 @@ export default function NewSellerAuctionPage() {
 
               <footer className="seller-create-actions">
                 <Link href="/seller/auctions">Huỷ</Link>
-                <PillButton type="submit" tone="accent" className="seller-submit-button" disabled={submitting || selectableProducts.length === 0 || !isPremiumPlan}>
+                <PillButton
+                  type="submit"
+                  tone="accent"
+                  className="seller-submit-button"
+                  disabled={submitting || !isPremiumPlan || auctionLimitReached || selectableProducts.length === 0}
+                >
                   {submitting && <span className="seller-create-spinner" />}
                   {submitting ? "Đang tạo..." : "Tạo đấu giá"}
                 </PillButton>
