@@ -74,6 +74,8 @@ export default function AdminUsersPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [repDelta, setRepDelta] = useState("");
   const [repReason, setRepReason] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
+  const [edit, setEdit] = useState({ name: "", email: "", phone: "", address: "", password: "" });
   const { pendingSellers, openReports } = useAdminBadges();
 
   useEffect(() => {
@@ -152,6 +154,52 @@ export default function AdminUsersPage() {
       setToast(role === "SELLER" ? "Đã mở shop cho người dùng." : "Đã khoá quyền bán hàng.");
     } catch (err) {
       setDrawerMessage(err instanceof Error ? err.message : "Không thể đổi role.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const openEdit = () => {
+    if (!selected) return;
+    setEdit({ name: selected.name, email: selected.email, phone: selected.phone ?? "", address: selected.address ?? "", password: "" });
+    setEditOpen(true);
+    setDrawerMessage("");
+  };
+
+  const saveEdit = async () => {
+    if (!selected) return;
+    setBusyId(selected.id);
+    setDrawerMessage("");
+    try {
+      const res = await adminApi.updateUser(selected.id, {
+        name: edit.name.trim(),
+        email: edit.email.trim(),
+        phone: edit.phone.trim(),
+        address: edit.address.trim(),
+        ...(edit.password ? { password: edit.password } : {}),
+      });
+      updateUser({ ...selected, ...res.data });
+      setEditOpen(false);
+      setToast("Đã cập nhật thông tin người dùng.");
+    } catch (err) {
+      setDrawerMessage(err instanceof Error ? err.message : "Không thể cập nhật.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (!selected) return;
+    if (!window.confirm(`Xoá hẳn tài khoản ${selected.email}? Hành động này không thể hoàn tác.`)) return;
+    setBusyId(selected.id);
+    setDrawerMessage("");
+    try {
+      await adminApi.deleteUser(selected.id);
+      setUsers((items) => items.filter((item) => item.id !== selected.id));
+      setSelected(null);
+      setToast("Đã xoá tài khoản.");
+    } catch (err) {
+      setDrawerMessage(err instanceof Error ? err.message : "Không thể xoá tài khoản.");
     } finally {
       setBusyId("");
     }
@@ -328,6 +376,7 @@ export default function AdminUsersPage() {
             setBanOpen(false);
             setBanReason("");
             setDrawerMessage("");
+            setEditOpen(false);
           }}
           empty={<EmptyState icon="group" title="Không có người dùng" desc="Không có user nào khớp bộ lọc hiện tại." />}
         />
@@ -427,6 +476,30 @@ export default function AdminUsersPage() {
             {drawerMessage && <p className="sp-foryou-sub" style={{ color: "#ba1a1a" }}>{drawerMessage}</p>}
 
             <div className="admin-detail-box">
+              <span className="admin-detail-label">Thông tin tài khoản</span>
+              {editOpen ? (
+                <div className="mt-2 grid gap-2">
+                  <input className="admin-input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="Họ tên" />
+                  <input className="admin-input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} placeholder="Email" />
+                  <input className="admin-input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} placeholder="Số điện thoại" />
+                  <input className="admin-input" value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} placeholder="Địa chỉ" />
+                  <input className="admin-input" type="password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} placeholder="Mật khẩu mới (bỏ trống nếu không đổi)" />
+                  <div className="flex gap-2">
+                    <PillButton tone="green" disabled={busyId === selected.id} onClick={saveEdit}>Lưu</PillButton>
+                    <PillButton tone="red" onClick={() => setEditOpen(false)}>Huỷ</PillButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2">
+                  <PillButton tone="green" onClick={openEdit}>
+                    <span className="material-symbols-outlined text-[16px]">edit</span>
+                    Chỉnh sửa thông tin
+                  </PillButton>
+                </div>
+              )}
+            </div>
+
+            <div className="admin-detail-box">
               <span className="admin-detail-label">Điểm uy tín: {selected.reputation ?? 0}/100</span>
               <div className="mt-2 grid grid-cols-[90px_1fr_auto] gap-2 items-center">
                 <input
@@ -491,6 +564,13 @@ export default function AdminUsersPage() {
                   </div>
                 )}
               </div>
+            )}
+
+            {selected.role !== "ADMIN" && (
+              <PillButton tone="red" disabled={busyId === selected.id} onClick={deleteSelected}>
+                <span className="material-symbols-outlined text-[16px]">delete</span>
+                Xoá tài khoản
+              </PillButton>
             )}
           </div>
         )}

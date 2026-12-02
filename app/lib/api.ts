@@ -298,6 +298,7 @@ export type SellerApplication = {
   pickupAddress: string;
   bankName: string | null;
   bankAccountNumber: string;
+  bankAccountName?: string;
   bankAccountHolder?: string;
   vietQr?: string | null;
   sellingDescription?: string | null;
@@ -1283,6 +1284,14 @@ export const adminApi = {
       auth: true,
       body: JSON.stringify({ reason }),
     }),
+  updateUser: (id: string, payload: { name?: string; email?: string; phone?: string; address?: string; password?: string }) =>
+    apiRequest<ApiItemResponse<User> & { message: string }>(`/api/admin/users/${id}`, { method: "PATCH", auth: true, body: JSON.stringify(payload) }),
+  deleteUser: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/users/${id}`, { method: "DELETE", auth: true }),
+  updateSeller: (id: string, payload: { shopName?: string; bankName?: string; bankAccountNumber?: string; bankAccountName?: string; pickupAddress?: string }) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/sellers/${id}`, { method: "PATCH", auth: true, body: JSON.stringify(payload) }),
+  deleteSeller: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/sellers/${id}`, { method: "DELETE", auth: true }),
   createUser: (payload: CreateUserPayload) =>
     apiRequest<ApiItemResponse<User> & { message: string }>("/api/admin/users", {
       method: "POST",

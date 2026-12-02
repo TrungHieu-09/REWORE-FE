@@ -11,6 +11,7 @@ import {
 } from "@/app/lib/api";
 import { AdminShell } from "../../components/admin/AdminShell";
 import AddUserPanel from "../../components/admin/AddUserPanel";
+import BankSelect from "../../components/BankSelect";
 
 export default function AdminSellersPage() {
   const [sellers, setSellers] = useState<SellerApplication[]>([]);
@@ -19,6 +20,9 @@ export default function AdminSellersPage() {
   const [nowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<SellerApplication | null>(null);
+  const [editForm, setEditForm] = useState({ shopName: "", bankName: "", bankAccountNumber: "", bankAccountName: "", pickupAddress: "" });
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
   const load = useCallback(
@@ -42,6 +46,53 @@ export default function AdminSellersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const openEdit = (seller: SellerApplication) => {
+    setEditing(seller);
+    setEditForm({
+      shopName: seller.shopName ?? "",
+      bankName: seller.bankName ?? "",
+      bankAccountNumber: seller.bankAccountNumber ?? "",
+      bankAccountName: seller.bankAccountName ?? seller.bankAccountHolder ?? "",
+      pickupAddress: seller.pickupAddress ?? "",
+    });
+  };
+
+  const saveEdit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      await adminApi.updateSeller(editing.id, {
+        shopName: editForm.shopName.trim(),
+        bankName: editForm.bankName,
+        bankAccountNumber: editForm.bankAccountNumber.trim(),
+        bankAccountName: editForm.bankAccountName.trim(),
+        pickupAddress: editForm.pickupAddress.trim(),
+      });
+      setMessage({ type: "ok", text: `Đã cập nhật shop ${editForm.shopName.trim()}.` });
+      setEditing(null);
+      await load();
+    } catch (err) {
+      setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không thể cập nhật shop." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeSeller = async (seller: SellerApplication) => {
+    if (!window.confirm(`Xoá shop "${seller.shopName}"? Tài khoản vẫn giữ nhưng về người mua, sản phẩm đang bán sẽ bị ẩn.`)) return;
+    setBusyId(seller.id);
+    try {
+      await adminApi.deleteSeller(seller.id);
+      setMessage({ type: "ok", text: `Đã xoá shop ${seller.shopName}.` });
+      await load();
+    } catch (err) {
+      setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không thể xoá shop." });
+    } finally {
+      setBusyId("");
+    }
+  };
 
   const approve = async (request: AdminSubscriptionRequest) => {
     if (!window.confirm("Xác nhận đã nhận tiền và kích hoạt gói Premium cho shop này?")) return;
@@ -78,15 +129,11 @@ export default function AdminSellersPage() {
         <header className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-[#231a11]">Người bán</h1>
-            <p className="mt-1 text-sm text-[#55433d]">
-              Admin tạo tài khoản mới hoặc cấp role seller (giao diện quản lý shop) cho tài khoản có sẵn ở mục Người dùng.
-              Người dùng thường tự bán ở trang cá nhân và chờ admin duyệt từng món ở mục Sản phẩm. Seller cần gói Premium để mở đấu giá; gói tự kích hoạt khi sàn nhận được tiền.
-            </p>
           </div>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="rounded-full bg-[#974226] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#b65a3c]"
+            className="shrink-0 whitespace-nowrap rounded-full bg-[#974226] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#b65a3c]"
           >
             {showForm ? "Đóng" : "Thêm seller"}
           </button>
@@ -119,16 +166,17 @@ export default function AdminSellersPage() {
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Trạng thái</th>
                 <th className="px-4 py-3">Gói</th>
+                <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={5}>Đang tải...</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Đang tải...</td>
                 </tr>
               ) : sellers.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={5}>Chưa có seller nào.</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Chưa có seller nào.</td>
                 </tr>
               ) : (
                 sellers.map((seller) => {
@@ -156,6 +204,14 @@ export default function AdminSellersPage() {
                             <span className="text-[11px] text-[#88726c]">HSD: {formatDateOnly(seller.subscriptionExpiresAt)}</span>
                           )}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <button type="button" onClick={() => openEdit(seller)} className="rounded-full border border-[#dbc1b9] px-3 py-1.5 text-xs font-semibold text-[#55433d] hover:bg-[#feeadc]">
+                          Sửa
+                        </button>{" "}
+                        <button type="button" disabled={busyId === seller.id} onClick={() => removeSeller(seller)} className="rounded-full border border-[#ffdad6] bg-[#fff5f4] px-3 py-1.5 text-xs font-semibold text-[#93000a] hover:bg-[#ffdad6] disabled:opacity-60">
+                          Xoá
+                        </button>
                       </td>
                     </tr>
                   );
@@ -228,6 +284,38 @@ export default function AdminSellersPage() {
         </div>
 
       </div>
+
+      {editing && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => setEditing(null)}>
+          <form onSubmit={saveEdit} onClick={(e) => e.stopPropagation()} className="w-full max-w-[520px] space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+            <div>
+              <h3 className="text-lg font-bold text-[#231a11]">Sửa thông tin shop</h3>
+              <p className="text-xs text-[#88726c]">{editing.user?.email}</p>
+            </div>
+            <label className="block text-xs font-semibold text-[#55433d]">Tên shop
+              <input required minLength={2} value={editForm.shopName} onChange={(e) => setEditForm({ ...editForm, shopName: e.target.value })} className="mt-1 w-full rounded-xl border border-[#dbc1b9] px-3 py-2 text-sm font-normal focus:outline-none focus:border-[#974226]" />
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-[#55433d]">Ngân hàng
+                <BankSelect value={editForm.bankName} onChange={(v) => setEditForm({ ...editForm, bankName: v })} className="mt-1 w-full rounded-xl border border-[#dbc1b9] px-3 py-2 text-sm font-normal focus:outline-none focus:border-[#974226]" />
+              </label>
+              <label className="block text-xs font-semibold text-[#55433d]">Số tài khoản
+                <input inputMode="numeric" value={editForm.bankAccountNumber} onChange={(e) => setEditForm({ ...editForm, bankAccountNumber: e.target.value })} className="mt-1 w-full rounded-xl border border-[#dbc1b9] px-3 py-2 text-sm font-normal focus:outline-none focus:border-[#974226]" />
+              </label>
+            </div>
+            <label className="block text-xs font-semibold text-[#55433d]">Tên chủ tài khoản
+              <input value={editForm.bankAccountName} onChange={(e) => setEditForm({ ...editForm, bankAccountName: e.target.value })} className="mt-1 w-full rounded-xl border border-[#dbc1b9] px-3 py-2 text-sm font-normal focus:outline-none focus:border-[#974226]" />
+            </label>
+            <label className="block text-xs font-semibold text-[#55433d]">Địa chỉ lấy hàng
+              <input value={editForm.pickupAddress} onChange={(e) => setEditForm({ ...editForm, pickupAddress: e.target.value })} className="mt-1 w-full rounded-xl border border-[#dbc1b9] px-3 py-2 text-sm font-normal focus:outline-none focus:border-[#974226]" />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(null)} className="rounded-full border border-[#dbc1b9] px-5 py-2 text-sm font-semibold text-[#55433d] hover:bg-[#feeadc]">Huỷ</button>
+              <button disabled={saving} className="rounded-full bg-[#974226] px-5 py-2 text-sm font-semibold text-white hover:bg-[#b65a3c] disabled:opacity-60">{saving ? "Đang lưu..." : "Lưu"}</button>
+            </div>
+          </form>
+        </div>
+      )}
     </AdminShell>
   );
 }
