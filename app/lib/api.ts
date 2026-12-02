@@ -245,6 +245,7 @@ export type Order = {
   shippingAddress: string | null;
   note: string | null;
   paidAt: string | null;
+  buyerMarkedPaidAt?: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
   platformFeeRate?: number | null;
@@ -297,6 +298,7 @@ export type SellerApplication = {
   pickupAddress: string;
   bankName: string | null;
   bankAccountNumber: string;
+  bankAccountName?: string;
   bankAccountHolder?: string;
   vietQr?: string | null;
   sellingDescription?: string | null;
@@ -387,6 +389,64 @@ export type PaymentInfo = {
   accountNumber: string;
   accountName: string;
   memoPrefix: string;
+};
+
+export type OrderPaymentInfo = PaymentInfo & {
+  payeeType: "SELLER";
+  shopName: string;
+  amount: number;
+  transferContent: string;
+  qrUrl: string;
+};
+
+export type WalletTransaction = {
+  id: string;
+  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND" | "WITHDRAWAL" | "WITHDRAWAL_REFUND";
+  refId?: string | null;
+  amount: number;
+  balanceAfter: number;
+  note: string | null;
+  createdAt: string;
+};
+
+export type WalletWithdrawal = {
+  id: string;
+  amount: number;
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
+  status: "PENDING" | "COMPLETED" | "REJECTED";
+  note: string | null;
+  processedAt?: string | null;
+  createdAt: string;
+};
+
+export type AdminWithdrawal = WalletWithdrawal & {
+  user: { id: string; name: string; email: string; sellerProfile?: { shopName: string } | null };
+  qrUrl?: string;
+  bankCode?: string;
+  transferMemo?: string;
+};
+
+export type WalletInfo = {
+  balance: number;
+  feePercent: number;
+  minTopup: number;
+  minWithdraw: number;
+  withdrawBank: { configured: boolean; bankName: string; accountNumber: string; accountName: string };
+  withdrawals: WalletWithdrawal[];
+  transactions: WalletTransaction[];
+  topup: {
+    configured: boolean;
+    bankName: string;
+    bankCode: string;
+    accountNumber: string;
+    accountName: string;
+    transferContent: string;
+    amount: number;
+    qrUrl: string;
+    autoDetect: boolean;
+  };
 };
 
 export type SellerSalesReport = {
@@ -905,6 +965,34 @@ export const conversationsApi = {
     }),
 };
 
+export type AppNotification = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export const notificationsApi = {
+  list: () => apiRequest<{ success: true; data: AppNotification[]; unread: number }>("/api/notifications", { auth: true }),
+  read: (id: string) => apiRequest<{ success: true }>(`/api/notifications/${id}/read`, { method: "PATCH", auth: true }),
+  readAll: () => apiRequest<{ success: true }>("/api/notifications/read-all", { method: "POST", auth: true }),
+};
+
+export const walletApi = {
+  get: (amount?: number) =>
+    apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
+  balance: () => apiRequest<ApiItemResponse<{ balance: number }>>("/api/wallet/balance", { auth: true }),
+  withdraw: (amount: number) =>
+    apiRequest<ApiItemResponse<WalletWithdrawal> & { message: string }>("/api/wallet/withdrawals", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ amount }),
+    }),
+};
+
 export const ordersApi = {
   list: (query?: OrderListQuery) =>
     apiRequest<ApiListResponse<Order>>(`/api/orders${toQueryString(query)}`, {
@@ -923,6 +1011,11 @@ export const ordersApi = {
       body: JSON.stringify(payload),
     }),
   paymentInfo: () => apiRequest<ApiItemResponse<PaymentInfo>>("/api/orders/payment-info", { auth: true }),
+  paymentInfoFor: (id: string) => apiRequest<ApiItemResponse<OrderPaymentInfo>>(`/api/orders/${id}/payment-info`, { auth: true }),
+  buyerPaid: (id: string) =>
+    apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/buyer-paid`, { method: "POST", auth: true }),
+  confirmPayment: (id: string) =>
+    apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/confirm-payment`, { method: "POST", auth: true }),
   uploadPaymentProof: (id: string, file: File) => {
     const formData = new FormData();
     formData.append("paymentProof", file);
@@ -1190,7 +1283,10 @@ export const adminApi = {
     ),
   subscriptionRequests: (query?: PageQuery & { status?: "ALL" | "PENDING" | "APPROVED" | "REJECTED" }) =>
     apiRequest<ApiListResponse<AdminSubscriptionRequest>>(
-      `/api/admin/subscription-requests${toQueryString(query)}`,
+      `/api/admin/subscription-requests${toQueryString({
+        ...query,
+        status: query?.status === "ALL" ? undefined : query?.status,
+      })}`,
       { auth: true }
     ),
   approveSubscriptionRequest: (id: string, note?: string) =>
@@ -1208,9 +1304,32 @@ export const adminApi = {
       {
         method: "POST",
         auth: true,
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason: reason?.trim() || "Từ chối bởi Admin" }),
       }
     ),
+  creditWallet: (payload: { email: string; amount: number; note: string }) =>
+    apiRequest<{ success: true; message: string; data: { balance: number } }>("/api/admin/wallets/credit", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+  withdrawals: () => apiRequest<ApiItemResponse<AdminWithdrawal[]>>("/api/admin/withdrawals", { auth: true }),
+  completeWithdrawal: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/complete`, { method: "PATCH", auth: true }),
+  rejectWithdrawal: (id: string, reason: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/reject`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify({ reason }),
+    }),
+  updateUser: (id: string, payload: { name?: string; email?: string; phone?: string; address?: string; password?: string }) =>
+    apiRequest<ApiItemResponse<User> & { message: string }>(`/api/admin/users/${id}`, { method: "PATCH", auth: true, body: JSON.stringify(payload) }),
+  deleteUser: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/users/${id}`, { method: "DELETE", auth: true }),
+  updateSeller: (id: string, payload: { shopName?: string; bankName?: string; bankAccountNumber?: string; bankAccountName?: string; pickupAddress?: string }) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/sellers/${id}`, { method: "PATCH", auth: true, body: JSON.stringify(payload) }),
+  deleteSeller: (id: string) =>
+    apiRequest<{ success: true; message: string }>(`/api/admin/sellers/${id}`, { method: "DELETE", auth: true }),
   createUser: (payload: CreateUserPayload) =>
     apiRequest<ApiItemResponse<User> & { message: string }>("/api/admin/users", {
       method: "POST",

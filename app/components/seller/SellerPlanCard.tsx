@@ -90,6 +90,25 @@ export default function SellerPlanCard() {
 
   useSellerSync(loadSubscription, true);
 
+  // Tự động kiểm tra khi VietQR đang mở để đồng bộ ngay nếu webhook hoặc Admin vừa kích hoạt gói Premium.
+  useEffect(() => {
+    if (!activeRequestId || !paymentInstruction) return;
+    const timer = window.setInterval(async () => {
+      const latest = await loadSubscription();
+      if (latest?.effectivePlan === "PREMIUM" && !latest.pendingRequest) {
+        setPaymentInstruction(null);
+        setActiveRequestId(null);
+        setFeedback({
+          type: "ok",
+          text: "Gói Premium của shop đã được kích hoạt thành công!",
+        });
+        await refreshMe();
+        notifySellerDataChanged();
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeRequestId, loadSubscription, paymentInstruction, refreshMe]);
+
   const handleCopy = (key: string, text: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(text);
@@ -139,6 +158,34 @@ export default function SellerPlanCard() {
       setFeedback({
         type: "err",
         text: err instanceof ApiError ? err.message : "Không thể gửi báo cáo cho Admin.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleVerifyPayment = async () => {
+    if (!activeRequestId) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await sellerSubscriptionApi.verifyPayment(activeRequestId);
+      const activated = Boolean(res.verified || res.alreadyActivated || res.activated);
+      setFeedback({
+        type: activated ? "ok" : "err",
+        text: res.message,
+      });
+      if (activated) {
+        setPaymentInstruction(null);
+        setActiveRequestId(null);
+        await refreshMe();
+        notifySellerDataChanged();
+      }
+      await loadSubscription();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Chưa xác nhận được giao dịch tự động.",
       });
     } finally {
       setBusy(false);
@@ -577,18 +624,28 @@ export default function SellerPlanCard() {
             />
           </div>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleReportPayment}
-            className="w-full py-3 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60 transition-colors"
-          >
-            {busy
-              ? "Đang gửi báo cáo cho Admin..."
-              : pendingAlreadyReported
-              ? "Cập nhật báo cáo chuyển khoản cho Admin"
-              : "Báo cáo đã chuyển khoản cho Admin"}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleReportPayment}
+              className="flex-1 py-3 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60 transition-colors"
+            >
+              {busy
+                ? "Đang gửi báo cáo cho Admin..."
+                : pendingAlreadyReported
+                ? "Cập nhật báo cáo chuyển khoản cho Admin"
+                : "Báo cáo đã chuyển khoản cho Admin"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleVerifyPayment}
+              className="sm:w-auto px-4 py-3 rounded-xl bg-[#556138] hover:bg-[#3f4b25] text-white text-xs font-bold disabled:opacity-60 transition-colors"
+            >
+              Kiểm tra kích hoạt tự động
+            </button>
+          </div>
         </div>
       )}
 

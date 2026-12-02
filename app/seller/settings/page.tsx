@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiError, sellerApi, type SellerShopProfile, type UpdateSellerShopPayload } from "../../lib/api";
 import { useSellerShop } from "../../components/seller/SellerShopProvider";
+import BankSelect from "../../components/BankSelect";
 
 type FormState = {
   shopName: string;
@@ -180,13 +181,11 @@ function SettingsForm({ profile }: { profile: SellerShopProfile }) {
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="bank-name">Bank</label>
-          <input
+          <BankSelect
             id="bank-name"
-            type="text"
             disabled={!canEdit}
             value={form.bankName}
-            onChange={(e) => update("bankName", e.target.value)}
-            placeholder="Vietcombank"
+            onChange={(v) => update("bankName", v)}
             className={inputClass}
           />
           {fieldError("bankName")}

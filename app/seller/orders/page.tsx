@@ -46,8 +46,19 @@ export default function SellerOrdersPage() {
         if (!cancelled) setLoading(false);
       });
 
+    // Đơn mới và người mua báo đã chuyển khoản tự hiện, không cần tải lại trang.
+    const timer = window.setInterval(() => {
+      ordersApi
+        .list({ role: "seller", limit: 80 })
+        .then((res) => {
+          if (!cancelled) setOrders(res.data);
+        })
+        .catch(() => undefined);
+    }, 15000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [isSeller, user?.id]);
 
@@ -65,10 +76,25 @@ export default function SellerOrdersPage() {
     }
   };
 
+  const confirmPayment = async (order: Order) => {
+    if (!window.confirm("Bạn đã nhận đủ tiền chuyển khoản của người mua trong tài khoản ngân hàng?")) return;
+    setBusyId(order.id);
+    setMessage("");
+    try {
+      const res = await ordersApi.confirmPayment(order.id);
+      setOrders((items) => items.map((item) => (item.id === order.id ? res.data : item)));
+      setMessage("Đã xác nhận nhận tiền. Hãy chuẩn bị và giao hàng.");
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể xác nhận thanh toán.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const cancelOrder = async (order: Order) => {
     const paid = order.paymentStatus === "PAID";
     const warning = paid
-      ? "Đơn này đã được thanh toán. Huỷ đơn sẽ bị trừ điểm uy tín và admin sẽ hoàn tiền cho người mua. Bạn chắc chắn?"
+      ? "Đơn này đã được thanh toán. Huỷ đơn sẽ bị trừ điểm uy tín và bạn phải tự hoàn tiền cho người mua. Bạn chắc chắn?"
       : "Huỷ đơn chưa thanh toán này?";
     if (!window.confirm(warning)) return;
     setBusyId(order.id);
@@ -76,7 +102,7 @@ export default function SellerOrdersPage() {
     try {
       const res = await ordersApi.updateStatus(order.id, "CANCELLED");
       setOrders((items) => items.map((item) => (item.id === order.id ? res.data : item)));
-      setMessage(paid ? "Đã huỷ đơn. Admin sẽ hoàn tiền cho người mua." : "Đã huỷ đơn.");
+      setMessage(paid ? "Đã huỷ đơn. Hãy hoàn tiền trực tiếp cho người mua." : "Đã huỷ đơn.");
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể huỷ đơn hàng.");
     } finally {
@@ -119,7 +145,7 @@ export default function SellerOrdersPage() {
                     Seller Orders
                   </div>
                   <h1>Quản lý đơn hàng</h1>
-                  <p>Gửi hàng sau khi admin xác nhận thanh toán.</p>
+                  <p>Người mua chuyển tiền thẳng vào tài khoản ngân hàng của bạn. Nhận đủ tiền thì bấm &quot;Đã nhận tiền&quot; rồi gửi hàng.</p>
                   {message && <p className="seller-listing-error">{message}</p>}
                 </div>
                 <Link href="/seller/dashboard" className="seller-add-listing">
@@ -156,10 +182,11 @@ export default function SellerOrdersPage() {
                             </div>
                             <span className="sp-price">{formatVnd(order.totalPrice + order.shippingFee)}</span>
                           </div>
-                          {order.platformFeeAmount != null && order.sellerPayoutAmount != null && (
-                            <p className="text-[12px] text-[#88726c]">
-                              Phí sàn {order.platformFeeRate}%: {formatVnd(order.platformFeeAmount)} · Bạn nhận {formatVnd(order.sellerPayoutAmount)}
-                              {order.payoutPaidAt ? " · Đã chuyển khoản" : order.status === "COMPLETED" ? " · Chờ sàn chuyển khoản" : " · Nhận khi đơn hoàn tất"}
+                          {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
+                            <p className="text-[12px] text-[#8b4c09]">
+                              {order.buyerMarkedPaidAt
+                                ? "Người mua báo đã chuyển khoản. Kiểm tra tài khoản ngân hàng rồi bấm \"Đã nhận tiền\"."
+                                : "Đang chờ người mua chuyển khoản vào tài khoản của bạn."}
                             </p>
                           )}
                           <div className="seller-listing-meta">
@@ -176,6 +203,16 @@ export default function SellerOrdersPage() {
                               <span className="material-symbols-outlined text-[16px]">chat</span>
                               Nhắn tin người mua
                             </button>
+                            {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
+                              <button
+                                className="admin-pill admin-pill-accent"
+                                disabled={busyId === order.id}
+                                onClick={() => confirmPayment(order)}
+                              >
+                                <span className="material-symbols-outlined text-[16px]">payments</span>
+                                Đã nhận tiền
+                              </button>
+                            )}
                             <button
                               className="admin-pill admin-pill-green"
                               disabled={!canShip || busyId === order.id}

@@ -324,7 +324,7 @@ export default function NewSellerProductPage() {
                     {form.price && <em>{formatVndInput(form.price)} ₫</em>}
                     {form.price && parsePrice(form.price) > 0 && (
                       <em>
-                        Phí sàn {feeRate}% trừ vào tiền thanh toán khi đơn hoàn tất · Bạn nhận ≈ {formatVndInput(String(parsePrice(form.price) - Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫
+                        Phí sàn {feeRate}% = {formatVndInput(String(Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫ · Bạn nhận ≈ {formatVndInput(String(parsePrice(form.price) - Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫
                       </em>
                     )}
                     {errors.price && <small>{errors.price}</small>}

@@ -12,6 +12,8 @@ const navItems = [
   { icon: "shopping_bag", label: "Orders", href: "/seller/orders", key: "orders" },
   { icon: "chat", label: "Messages", href: "/seller/messages", key: "messages" },
   { icon: "inventory_2", label: "Inventory", href: "/seller/inventory" },
+  { icon: "storefront", label: "Xem hàng", href: "/seller/browse" },
+  { icon: "account_balance_wallet", label: "Ví của tôi", href: "/seller/wallet" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
   { icon: "workspace_premium", label: "Premium", href: "/seller/premium" },
@@ -131,10 +133,10 @@ export default function SellerSidebar() {
           </span>
         </div>
         <Link
-          href="/shop"
+          href="/seller/browse"
           className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#974226] hover:underline"
         >
-          View Public Storefront
+          Xem hàng trên sàn
           <span className="material-symbols-outlined text-[14px]">north_east</span>
         </Link>
       </div>
