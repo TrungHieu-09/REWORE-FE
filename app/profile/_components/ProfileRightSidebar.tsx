@@ -187,7 +187,7 @@ export default function ProfileRightSidebar() {
               Trung tâm Người mua
             </h3>
             <p className="text-[13px] text-[#55443d] mb-4 leading-relaxed">
-              Mua sắm an toàn qua Escrow, đặt giá đấu giá, giữ món 15 phút và nhắn tin trực tiếp với shop. Muốn mở shop bán hàng, vui lòng liên hệ Admin để được cấp quyền Seller.
+              Mua sắm an toàn qua Escrow, đặt giá đấu giá, giữ món 1 giờ và nhắn tin trực tiếp với shop. Muốn mở shop bán hàng, vui lòng liên hệ Admin để được cấp quyền Seller.
             </p>
             <div className="flex flex-col gap-2">
               <Link

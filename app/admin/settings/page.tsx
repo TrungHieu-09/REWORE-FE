@@ -15,7 +15,8 @@ const RULE_LABELS: Record<string, string> = {
   AUCTION_UNPAID: "Người thắng đấu giá không thanh toán",
   SELLER_CANCEL_PAID: "Người bán huỷ đơn đã được thanh toán",
   SHIP_OVERDUE: "Người bán giao hàng quá hạn",
-  HOLD_EXPIRED: "Giữ hàng hết giờ nhưng không mua",
+  HOLD_EXPIRED: "Giữ hàng quá 1 giờ nhưng không mua",
+  HOLD_CONVERTED: "Mua hàng đang giữ trong vòng 1 giờ",
   ORDER_COMPLETED: "Đơn hàng hoàn tất thành công",
 };
 

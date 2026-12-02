@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import LoginModal from "../components/LoginModal";
@@ -18,6 +18,7 @@ import {
   apiFetch,
   cartApi,
   conversationsApi,
+  holdsApi,
   productsApi,
   sellerDisplayName,
   wishlistApi,
@@ -132,6 +133,7 @@ function mapApiProductToShopItem(
     price: product.price,
     priceLabel: formatVnd(product.price),
     badge,
+    hold: product.hold ?? null,
     images: resolvedImages,
     imageUrl: resolvedImages[0] || "",
     imageCount: resolvedImages.length,
@@ -174,6 +176,9 @@ function ShopContent() {
   const [noticeSeq, setNoticeSeq] = useState(0);
   const [cartIds, setCartIds] = useState<string[]>([]);
   const [cartBusyId, setCartBusyId] = useState<string>("");
+  const [holdBusyId, setHoldBusyId] = useState<string>("");
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiredHoldSyncRef = useRef<string | null>(null);
 
   const [items, setItems] = useState<ShopItem[]>([]);
   const [visibleCount, setVisibleCount] = useState<number>(12);
@@ -295,6 +300,33 @@ function ShopContent() {
 
   useSellerSync(loadCatalog, true);
 
+  const hasHeldItems = useMemo(() => items.some((it) => Boolean(it.hold?.expiresAt)), [items]);
+  useEffect(() => {
+    if (!hasHeldItems) return;
+    const syncNow = window.setTimeout(() => setNowMs(Date.now()), 0);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(syncNow);
+      window.clearInterval(timer);
+    };
+  }, [hasHeldItems]);
+
+  const earliestExpiredHold = useMemo(() => {
+    const expired = items.find(
+      (it) => it.hold?.expiresAt && new Date(it.hold.expiresAt).getTime() <= nowMs
+    );
+    return expired?.hold?.expiresAt ? `${expired.id}:${expired.hold.expiresAt}` : null;
+  }, [items, nowMs]);
+
+  useEffect(() => {
+    if (!earliestExpiredHold || expiredHoldSyncRef.current === earliestExpiredHold) return;
+    expiredHoldSyncRef.current = earliestExpiredHold;
+    const timer = window.setTimeout(() => {
+      loadCatalog();
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [earliestExpiredHold, loadCatalog]);
+
   const showNotice = useCallback((message: string, isError = false) => {
     setNoticeIsError(isError);
     setNoticeMessage(message);
@@ -373,6 +405,80 @@ function ShopContent() {
       }
     } finally {
       setCartBusyId("");
+    }
+  };
+
+  const handleHoldToggle = async (item: ShopItem) => {
+    if (!isLoggedIn) {
+      setModalSource("hold");
+      setLoginModalOpen(true);
+      return;
+    }
+
+    if (!item.apiId) {
+      showNotice("Sản phẩm này chưa có trong hệ thống nên chưa thể giữ hàng.", true);
+      return;
+    }
+
+    const productId = item.apiId;
+    setHoldBusyId(productId);
+    try {
+      if (item.hold?.heldByMe) {
+        const mine = await holdsApi.mine();
+        const activeHold = mine.data.find((h) => h.productId === productId);
+        if (activeHold) {
+          const res = await holdsApi.release(activeHold.id);
+          showNotice(res.message);
+        }
+        setItems((prev) =>
+          prev.map((x) =>
+            x.id === item.id ? { ...x, badge: "available", hold: null } : x
+          )
+        );
+      } else {
+        const res = await holdsApi.create(productId);
+        setItems((prev) =>
+          prev.map((x) =>
+            x.id === item.id
+              ? {
+                  ...x,
+                  badge: "held",
+                  hold: { expiresAt: res.data.expiresAt, heldByMe: true },
+                }
+              : x
+          )
+        );
+        showNotice(res.message);
+      }
+      notifySellerDataChanged();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Không thể cập nhật giữ hàng.";
+      showNotice(msg, true);
+      if (err instanceof ApiError && err.status === 409) {
+        try {
+          const refreshed = await productsApi.get(productId);
+          setItems((prev) =>
+            prev.map((x) =>
+              x.id === item.id
+                ? {
+                    ...x,
+                    badge:
+                      refreshed.data.availabilityStatus === "held"
+                        ? "held"
+                        : refreshed.data.status === "SOLD"
+                        ? "sold"
+                        : "available",
+                    hold: refreshed.data.hold ?? null,
+                  }
+                : x
+            )
+          );
+        } catch {
+          // ignore transient sync error
+        }
+      }
+    } finally {
+      setHoldBusyId("");
     }
   };
 
@@ -894,7 +1000,13 @@ function ShopContent() {
 
         {/* MAIN FEED: INSTAGRAM VERTICAL STREAM (DEFAULT) OR 4-COLUMN GRID */}
         {viewMode === "feed" ? (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,580px)_320px] justify-center gap-10 items-start">
+          <div
+            className={
+              isAdmin || canCreateListing
+                ? "grid grid-cols-1 lg:grid-cols-[minmax(0,580px)_320px] justify-center gap-10 items-start"
+                : "max-w-[580px] mx-auto"
+            }
+          >
             <div className="space-y-8 min-w-0">
               {displayedItems.length === 0 ? (
                 <div className="bg-white rounded-[22px] border border-[#231a11]/[0.08] p-12 text-center space-y-3">
@@ -909,6 +1021,9 @@ function ShopContent() {
                     item={item}
                     onToggleWishlist={() => toggleWishlist(item)}
                     onAddToCart={() => handleAddToCart(item)}
+                    onHoldToggle={() => void handleHoldToggle(item)}
+                    holdBusy={Boolean(item.apiId && holdBusyId === item.apiId)}
+                    nowMs={nowMs}
                     onChatSeller={() => void handleChatSeller(item)}
                     onShare={handleSharePost}
                     inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
@@ -920,104 +1035,69 @@ function ShopContent() {
               )}
             </div>
 
-            {/* Sticky Editorial Side Rail on Desktop */}
-            <aside className="hidden lg:block sticky top-48 space-y-4">
-              {isAdmin ? (
-                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
-                  <h3 className="text-sm font-bold text-[#231a11]">
-                    Chế độ Quản trị (Admin)
-                  </h3>
-                  <p className="text-xs text-[#55433d] leading-relaxed">
-                    Bạn đang giám sát bảng tin công khai với vai trò Admin. Quay lại Admin Console để duyệt shop, kiểm duyệt sản phẩm và xác nhận đơn.
-                  </p>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <Link
-                      href="/admin"
-                      className="w-full py-2.5 px-4 rounded-full bg-[#231a11] hover:bg-[#3a2d20] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
-                      <span>Vào Admin Dashboard</span>
-                    </Link>
-                    <Link
-                      href="/admin/products"
-                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">styler</span>
-                      <span>Kiểm duyệt sản phẩm</span>
-                    </Link>
+            {/* Sticky Editorial Side Rail on Desktop (Seller / Admin only) */}
+            {(isAdmin || canCreateListing) && (
+              <aside className="hidden lg:block sticky top-48 space-y-4">
+                {isAdmin ? (
+                  <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
+                    <h3 className="text-sm font-bold text-[#231a11]">
+                      Chế độ Quản trị (Admin)
+                    </h3>
+                    <p className="text-xs text-[#55433d] leading-relaxed">
+                      Bạn đang giám sát bảng tin công khai với vai trò Admin. Quay lại Admin Console để duyệt shop, kiểm duyệt sản phẩm và xác nhận đơn.
+                    </p>
+                    <div className="flex flex-col gap-2 pt-1">
+                      <Link
+                        href="/admin"
+                        className="w-full py-2.5 px-4 rounded-full bg-[#231a11] hover:bg-[#3a2d20] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">admin_panel_settings</span>
+                        <span>Vào Admin Dashboard</span>
+                      </Link>
+                      <Link
+                        href="/admin/products"
+                        className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">styler</span>
+                        <span>Kiểm duyệt sản phẩm</span>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              ) : canCreateListing ? (
-                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
-                  <h3 className="text-sm font-bold text-[#231a11]">
-                    Kênh Người bán (Seller)
-                  </h3>
-                  <p className="text-xs text-[#55433d] leading-relaxed">
-                    Đăng bài tối đa 10 ảnh Carousel kiểu Instagram, quản lý đơn hàng và phản hồi khách mua.
-                  </p>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <Link
-                      href="/seller/products/new"
-                      className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">add_a_photo</span>
-                      <span>Đăng bài bán mới</span>
-                    </Link>
-                    <Link
-                      href="/seller/dashboard"
-                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">storefront</span>
-                      <span>Seller Dashboard</span>
-                    </Link>
-                    <Link
-                      href="/seller/messages"
-                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">chat</span>
-                      <span>Tin nhắn khách hàng</span>
-                    </Link>
+                ) : (
+                  <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
+                    <h3 className="text-sm font-bold text-[#231a11]">
+                      Kênh Người bán (Seller)
+                    </h3>
+                    <p className="text-xs text-[#55433d] leading-relaxed">
+                      Đăng bài tối đa 10 ảnh Carousel kiểu Instagram, quản lý đơn hàng và phản hồi khách mua.
+                    </p>
+                    <div className="flex flex-col gap-2 pt-1">
+                      <Link
+                        href="/seller/products/new"
+                        className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">add_a_photo</span>
+                        <span>Đăng bài bán mới</span>
+                      </Link>
+                      <Link
+                        href="/seller/dashboard"
+                        className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">storefront</span>
+                        <span>Seller Dashboard</span>
+                      </Link>
+                      <Link
+                        href="/seller/messages"
+                        className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">chat</span>
+                        <span>Tin nhắn khách hàng</span>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div className="bg-white rounded-[20px] border border-[#231a11]/[0.08] p-5 space-y-3 shadow-[0_6px_22px_rgba(35,26,17,0.03)]">
-                  <h3 className="text-sm font-bold text-[#231a11]">
-                    Không gian Người mua (User)
-                  </h3>
-                  <p className="text-xs text-[#55433d] leading-relaxed">
-                    Theo dõi đơn mua Escrow, món đang giữ 15 phút, đấu giá và danh sách yêu thích của bạn.
-                  </p>
-                  <div className="flex flex-col gap-2 pt-1">
-                    <Link
-                      href="/profile"
-                      className="w-full py-2.5 px-4 rounded-full bg-[#974226] hover:bg-[#7a3320] text-white text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">person</span>
-                      <span>User Dashboard &amp; Đơn mua</span>
-                    </Link>
-                    <Link
-                      href="/auctions"
-                      className="w-full py-2 px-4 rounded-full border border-[#231a11]/12 hover:bg-[#fff8f5] text-[#231a11] text-xs font-semibold text-center transition-colors inline-flex items-center justify-center gap-1.5"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">gavel</span>
-                      <span>Phòng đấu giá trực tiếp</span>
-                    </Link>
-                  </div>
-                </div>
-              )}
-
-              <div className="bg-[#fff1e8]/75 rounded-[20px] border border-[#231a11]/[0.07] p-5 space-y-2.5 text-xs text-[#55433d]">
-                <p className="font-bold text-[#231a11] flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[17px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                    verified_user
-                  </span>
-                  Cam kết Escrow REWORE
-                </p>
-                <p>• Tiền được sàn giữ an toàn đến khi bạn xác nhận đã nhận hàng.</p>
-                <p>• Giữ món 15 phút để yên tâm kiểm tra trước khi thanh toán.</p>
-                <p>• Nhắn tin trực tiếp với chủ shop ngay dưới từng bài đăng.</p>
-              </div>
-            </aside>
+                )}
+              </aside>
+            )}
           </div>
         ) : (
           <>
@@ -1348,7 +1428,7 @@ function ProductCard({
               className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">lock_clock</span>
-              <span>Đang được giữ 15p</span>
+              <span>Đang được giữ 1h</span>
             </button>
           ) : (
             <button

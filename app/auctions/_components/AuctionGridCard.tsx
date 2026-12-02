@@ -99,16 +99,17 @@ export default function AuctionGridCard({ auction }: AuctionGridCardProps) {
           Join Auction
         </Link>
       ) : (
-        <button
+        <Link
+          href={`/auctions/live?id=${encodeURIComponent(auction.id)}`}
           className="
-            w-full py-2.5 border-2 border-[#b65a3c] text-[#b65a3c] rounded-xl
+            block text-center w-full py-2.5 border-2 border-[#b65a3c] text-[#b65a3c] rounded-xl
             text-xs font-semibold tracking-wide
             group-hover:bg-[#b65a3c] group-hover:text-white
             active:scale-[0.98] transition-all duration-200
           "
         >
-          {isUpcoming ? "Set Reminder" : "Notify Me"}
-        </button>
+          {isUpcoming ? "Xem phòng chờ" : "Xem phiên"}
+        </Link>
       )}
     </article>
   );

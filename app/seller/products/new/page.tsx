@@ -12,7 +12,16 @@ import InstagramMediaUploader, {
 } from "../../../components/seller/InstagramMediaUploader";
 import { useAuth } from "../../../context/AuthContext";
 import { CATEGORY_OPTIONS } from "@/app/lib/categories";
-import { ApiError, authApi, productsApi, sellerApi, type ProductCondition, type ReputationInfo } from "../../../lib/api";
+import {
+  ApiError,
+  authApi,
+  productsApi,
+  sellerApi,
+  sellerSubscriptionApi,
+  type ProductCondition,
+  type ReputationInfo,
+  type SellerSubscriptionData,
+} from "../../../lib/api";
 import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
 type ProductForm = {
@@ -67,6 +76,7 @@ export default function NewSellerProductPage() {
   const router = useRouter();
   const { user, isLoading, refreshMe } = useAuth();
   const [reputation, setReputation] = useState<ReputationInfo | null>(null);
+  const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [slides, setSlides] = useState<MediaSlide[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -81,6 +91,12 @@ export default function NewSellerProductPage() {
     (user?.role === "SELLER" && sellerStatus === "APPROVED") ||
     Boolean(user?.sellerStaffAccess?.permissions.includes("MANAGE_PRODUCTS"));
 
+  const isPremiumPlan = sub ? sub.effectivePlan === "PREMIUM" : user?.sellerSubscriptionPlan === "PREMIUM";
+  const freeMonthlyLimit = sub?.monthlyFreeProductLimit ?? 25;
+  const freeMonthlyUsed = sub?.monthlyUsedCount ?? 0;
+  const freeMonthlyRemaining = sub?.monthlyRemaining ?? Math.max(0, freeMonthlyLimit - freeMonthlyUsed);
+  const freeLimitReached = Boolean(sub && !isPremiumPlan && freeMonthlyUsed >= freeMonthlyLimit);
+
   useEffect(() => {
     authApi
       .reputation()
@@ -93,6 +109,10 @@ export default function NewSellerProductPage() {
     sellerApi
       .stats()
       .then((res) => setFeeRate(res.data.platformFees.rate))
+      .catch(() => undefined);
+    sellerSubscriptionApi
+      .get()
+      .then((res) => setSub(res.data))
       .catch(() => undefined);
   }, [canManageProducts]);
 
@@ -139,6 +159,11 @@ export default function NewSellerProductPage() {
     event.preventDefault();
     setSubmitError("");
     setToast("");
+
+    if (freeLimitReached) {
+      setSubmitError(`Gói FREE chỉ được đăng tối đa ${freeMonthlyLimit} sản phẩm mỗi tháng. Nâng cấp Premium để đăng không giới hạn.`);
+      return;
+    }
 
     if (!validate()) return;
 
@@ -211,9 +236,51 @@ export default function NewSellerProductPage() {
                 >
                   Điểm uy tín của bạn: <strong>{reputation.score}</strong>.{" "}
                   {reputation.score >= reputation.minToSell
-                    ? `Cần từ ${reputation.minToSell} điểm để đăng bán. Người bán mới được đăng tối đa ${reputation.newSellerListingLimit} sản phẩm cho đến khi có đơn hoàn tất đầu tiên.`
+                    ? `Đủ điều kiện đăng bán (tối thiểu ${reputation.minToSell} điểm).`
                     : `Bạn cần từ ${reputation.minToSell} điểm mới đăng bán được.`}
                 </p>
+              )}
+
+              {sub && (
+                <div
+                  className={`rounded-xl px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-3 border ${
+                    freeLimitReached
+                      ? "bg-[#ffdad6] text-[#93000a] border-[#ba1a1a]/30"
+                      : isPremiumPlan
+                      ? "bg-[#fff8f5] text-[#231a11] border-[#974226]/25"
+                      : "bg-[#faf4ee] text-[#55433d] border-[#dbc1b9]"
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    {isPremiumPlan ? (
+                      <p>
+                        <strong>Gói Seller Premium:</strong> Đăng bán{" "}
+                        <strong>không giới hạn</strong> số lượng sản phẩm trong tháng.
+                      </p>
+                    ) : freeLimitReached ? (
+                      <p>
+                        <strong>Đã đạt giới hạn gói FREE ({freeMonthlyUsed}/{freeMonthlyLimit} món/tháng):</strong>{" "}
+                        Shop chưa có gói Premium chỉ được đăng tối đa {freeMonthlyLimit} món hàng mỗi tháng.
+                      </p>
+                    ) : (
+                      <p>
+                        <strong>Gói FREE:</strong> Đã đăng{" "}
+                        <strong>
+                          {freeMonthlyUsed}/{freeMonthlyLimit}
+                        </strong>{" "}
+                        món hàng trong tháng này (còn <strong>{freeMonthlyRemaining}</strong> món). Nâng cấp Premium để đăng không giới hạn.
+                      </p>
+                    )}
+                  </div>
+                  {!isPremiumPlan && (
+                    <Link
+                      href="/seller/premium"
+                      className="px-3.5 py-1.5 rounded-lg bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold shrink-0"
+                    >
+                      Nâng cấp Premium
+                    </Link>
+                  )}
+                </div>
               )}
 
               <section className="seller-create-panel">
@@ -341,7 +408,7 @@ export default function NewSellerProductPage() {
                 <div className="seller-create-section-head">
                   <span className="material-symbols-outlined">photo_library</span>
                   <div>
-                    <h2>Album ảnh sản phẩm (Carousel như Instagram)</h2>
+                    <h2>Album ảnh sản phẩm</h2>
                     <p>Chọn tối đa 10 ảnh (JPG/PNG/WEBP, mỗi ảnh ≤ 5MB), kéo sắp xếp thứ tự và đặt ảnh bìa.</p>
                   </div>
                 </div>
@@ -363,7 +430,7 @@ export default function NewSellerProductPage() {
 
               <footer className="seller-create-actions">
                 <Link href="/seller/dashboard">Huỷ</Link>
-                <PillButton type="submit" tone="accent" className="seller-submit-button" disabled={submitting || isLoading}>
+                <PillButton type="submit" tone="accent" className="seller-submit-button" disabled={submitting || isLoading || freeLimitReached}>
                   {submitting && <span className="seller-create-spinner" />}
                   {submitting
                     ? "Đang đăng..."

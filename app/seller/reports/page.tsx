@@ -44,7 +44,7 @@ export default function SellerReportsPage() {
 
   const cards = report
     ? [
-        { label: "Doanh thu (giá hàng)", value: vnd(report.totals.gross), sub: `${report.totals.orders} đơn hoàn tất` },
+        { label: "Doanh thu (giá hàng)", value: vnd(report.totals.gross), sub: `${report.totals.orders} đơn đã thanh toán` },
         { label: `Phí sàn (${report.feeRate}%)`, value: vnd(report.totals.fee), sub: "Đã trừ vào tiền thanh toán" },
         { label: "Tiền bạn nhận", value: vnd(report.totals.net), sub: "Sau khi trừ phí sàn" },
         { label: "Chờ sàn chuyển khoản", value: vnd(report.totals.pendingPayout), sub: `Đã chuyển: ${vnd(report.totals.paidOut)}` },
@@ -59,7 +59,7 @@ export default function SellerReportsPage() {
             Báo cáo doanh thu
           </h1>
           <p className="text-sm text-[#655d52] mt-1">
-            Tính trên các đơn đã hoàn tất. Phí sàn được trừ vào tiền sàn chuyển cho shop, bạn không phải trả trước.
+            Tính trên các đơn đã thanh toán (trừ đơn huỷ). Phí sàn được trừ vào tiền sàn chuyển cho shop, bạn không phải trả trước.
           </p>
         </div>
         <div className="flex gap-2">

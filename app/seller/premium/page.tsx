@@ -5,7 +5,7 @@ import SellerPlanCard from "../../components/seller/SellerPlanCard";
 
 export default function SellerPremiumPage() {
   return (
-    <div className="max-w-3xl mx-auto py-8 space-y-6">
+    <div className="max-w-5xl mx-auto py-4 sm:py-6 space-y-6">
       <div className="flex items-center gap-2 text-[13px] text-[#88726c]">
         <Link href="/seller/dashboard" className="hover:text-[#974226] font-medium">
           Dashboard
@@ -14,23 +14,22 @@ export default function SellerPremiumPage() {
         <span className="text-[#231a11] font-semibold">Gói Premium</span>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#231a11]/[0.08] p-6 sm:p-8 shadow-[0_8px_28px_rgba(35,26,17,0.04)] space-y-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#fff1e8] text-[#974226] flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[22px]">workspace_premium</span>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fff1e8] text-[#974226] text-[11px] font-bold uppercase tracking-wider">
+            <span className="material-symbols-outlined text-[15px]">workspace_premium</span>
+            <span>Bảng giá gói Seller REWORE</span>
           </div>
-          <div>
-            <h1
-              className="text-2xl font-bold text-[#231a11]"
-              style={{ fontFamily: "'Playfair Display', serif" }}
-            >
-              Nâng cấp gói Seller Premium
-            </h1>
-            <p className="text-xs text-[#655d52] mt-1 leading-relaxed">
-              Đăng bán không giới hạn sản phẩm mỗi tháng, mở tối đa 4 phiên Đấu giá trực tiếp/tháng và nhận huy hiệu PRO trên toàn sàn.
-              Sau khi chuyển khoản theo mã QR, bấm <strong>Báo cáo cho Admin</strong> để Admin duyệt và kích hoạt gói.
-            </p>
-          </div>
+          <h1
+            className="text-3xl font-bold text-[#231a11] tracking-tight"
+            style={{ fontFamily: "'Playfair Display', serif" }}
+          >
+            Nâng cấp gói cho Shop của bạn
+          </h1>
+          <p className="text-sm text-[#655d52] max-w-2xl leading-relaxed">
+            So sánh trực tiếp quyền lợi giữa gói Free và các gói Seller Premium có sẵn. Chọn thời hạn phù hợp, quét VietQR và bấm{" "}
+            <strong className="text-[#231a11]">Báo cáo đã chuyển khoản cho Admin</strong> để kích hoạt.
+          </p>
         </div>
       </div>
 

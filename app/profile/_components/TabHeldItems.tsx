@@ -89,7 +89,7 @@ export default function TabHeldItems() {
       ) : holds.length === 0 ? (
         <div className="rounded-[20px] border border-dashed border-[#dbc1b9] p-10 text-center text-[#88726c]">
           <span className="material-symbols-outlined text-[48px] text-[#dbc1b9] block mb-2">timer</span>
-          <p className="text-sm">Bạn chưa giữ món nào. Mở một sản phẩm và bấm &quot;Giữ hàng&quot; để giữ riêng trong ít phút.</p>
+          <p className="text-sm">Bạn chưa giữ món nào. Mở một sản phẩm và bấm &quot;Giữ hàng&quot; để giữ riêng trong 1 giờ.</p>
           <Link href="/shop" className="inline-block mt-4 px-6 py-2.5 rounded-full bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c]">
             Xem cửa hàng
           </Link>
