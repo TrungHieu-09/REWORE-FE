@@ -198,16 +198,6 @@ export default function Navbar() {
                   >
                     Yêu thích
                   </Link>
-                  <Link
-                    href="/profile"
-                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
-                      isActive("/profile")
-                        ? "text-[#974226] border-b-2 border-[#974226]"
-                        : "text-[#55433d] hover:text-[#231a11]"
-                    }`}
-                  >
-                    User Dashboard
-                  </Link>
                 </>
               )
             ) : (
