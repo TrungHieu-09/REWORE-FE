@@ -46,8 +46,19 @@ export default function SellerOrdersPage() {
         if (!cancelled) setLoading(false);
       });
 
+    // Đơn mới và người mua báo đã chuyển khoản tự hiện, không cần tải lại trang.
+    const timer = window.setInterval(() => {
+      ordersApi
+        .list({ role: "seller", limit: 80 })
+        .then((res) => {
+          if (!cancelled) setOrders(res.data);
+        })
+        .catch(() => undefined);
+    }, 15000);
+
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [isSeller, user?.id]);
 
@@ -134,7 +145,7 @@ export default function SellerOrdersPage() {
                     Seller Orders
                   </div>
                   <h1>Quản lý đơn hàng</h1>
-                  <p>Gửi hàng sau khi admin xác nhận thanh toán.</p>
+                  <p>Người mua chuyển tiền thẳng vào tài khoản ngân hàng của bạn. Nhận đủ tiền thì bấm &quot;Đã nhận tiền&quot; rồi gửi hàng.</p>
                   {message && <p className="seller-listing-error">{message}</p>}
                 </div>
                 <Link href="/seller/dashboard" className="seller-add-listing">
