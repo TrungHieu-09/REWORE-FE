@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { CATEGORY_OPTIONS } from "@/app/lib/categories";
+import TopupModal from "@/app/components/TopupModal";
 import { ApiError, authApi, productsApi, sellerApi, walletApi, type ProductCondition, type ReputationInfo } from "@/app/lib/api";
 
 type Form = {
@@ -45,6 +46,7 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
   const imagesRef = useRef<Preview[]>([]);
   const [errors, setErrors] = useState<Partial<Record<keyof Form | "images", string>>>({});
   const [submitError, setSubmitError] = useState("");
+  const [topupNeeded, setTopupNeeded] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [reputation, setReputation] = useState<ReputationInfo | null>(null);
@@ -115,10 +117,19 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
     return Object.keys(next).length === 0;
   };
 
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
+    void doSubmit();
+  };
+
+  const doSubmit = async (skipWalletCheck = false) => {
     setSubmitError("");
     if (!validate()) return;
+    // Ví chưa đủ tiền trả phí: mở mã QR nạp đúng số còn thiếu, nạp xong tự đăng tiếp.
+    if (!skipWalletCheck && walletBalance !== null && fee > walletBalance) {
+      setTopupNeeded(fee);
+      return;
+    }
     setSubmitting(true);
     try {
       await productsApi.create({
@@ -141,7 +152,9 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
       walletApi.get().then((res) => setWalletBalance(res.data.balance)).catch(() => undefined);
       onPosted();
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.status === 402) {
+        setTopupNeeded(fee);
+      } else if (err instanceof ApiError) {
         const fields = err.errors ? Object.values(err.errors)[0]?.[0] : undefined;
         setSubmitError(fields ?? err.message);
       } else {
@@ -162,9 +175,7 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
         {reputation && (
           <p className={`rounded-xl px-4 py-3 text-sm ${blocked ? "bg-[#ffdad6] text-[#93000a]" : "bg-[#f2f6e6] text-[#3d4a22]"}`}>
             Điểm uy tín của bạn: <strong>{reputation.score}</strong>. Món bạn đăng sẽ được admin duyệt trước khi lên cửa hàng.{" "}
-            {blocked
-              ? `Cần từ ${reputation.minToSell} điểm mới đăng bán được.`
-              : `Người bán mới được đăng tối đa ${reputation.newSellerListingLimit} món cho đến khi có đơn hoàn tất đầu tiên.`}
+            {blocked ? `Cần từ ${reputation.minToSell} điểm mới đăng bán được.` : `Cần từ ${reputation.minToSell} điểm để đăng bán.`}
           </p>
         )}
 
@@ -302,6 +313,17 @@ export default function SellForm({ onPosted, stacked = false }: { onPosted: () =
           {submitting ? "Đang đăng..." : "Đăng bán"}
         </button>
       </aside>
+      {topupNeeded !== null && (
+        <TopupModal
+          required={topupNeeded}
+          onClose={() => setTopupNeeded(null)}
+          onPaid={() => {
+            setTopupNeeded(null);
+            walletApi.get().then((res) => setWalletBalance(res.data.balance)).catch(() => undefined);
+            void doSubmit(true);
+          }}
+        />
+      )}
     </form>
   );
 }

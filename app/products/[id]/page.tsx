@@ -212,19 +212,10 @@ export default function ProductDetailPage() {
     setMessage("");
     try {
       const res = await holdsApi.create(product.id);
-      setMessage(`${res.message}. Đang chuyển sang trang nhắn tin với chủ shop...`);
-      await reloadProduct();
+      setMessage(`${res.message}. Đang chuyển tới Đơn mua của tôi...`);
       notifySellerDataChanged();
-      try {
-        const convRes = await conversationsApi.start({
-          sellerId: product.sellerId,
-          productId: product.id,
-        });
-        router.push(`/messages?c=${encodeURIComponent(convRes.data.id)}`);
-        return;
-      } catch {
-        // Giữ hàng đã thành công; nếu chưa mở được chat thì giữ lại trạng thái đã giữ trên trang.
-      }
+      router.push("/profile#orders");
+      return;
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể giữ hàng.");
       await reloadProduct();
@@ -508,7 +499,7 @@ export default function ProductDetailPage() {
                       {heldByOther && (
                         <div className="p-3 rounded-2xl bg-[#f2dfd1]/60 border border-[#dbc1b9] text-xs text-[#55433d] flex items-center justify-between gap-3">
                           <span>
-                            Món này đang được người dùng khác giữ trong tối đa 1 giờ. Khi hết thời gian hoặc người giữ huỷ, nút giữ hàng sẽ mở lại.
+                            Món này đang được người dùng khác giữ trong tối đa 1 giờ. Nếu họ không thanh toán kịp hoặc huỷ giữ, món sẽ mở lại.
                           </span>
                           {holdSecondsLeft > 0 && (
                             <span className="px-2.5 py-1 rounded-full bg-white text-[#974226] font-mono font-bold shrink-0">
@@ -528,7 +519,7 @@ export default function ProductDetailPage() {
                           }
                           onClick={() => {
                             if (heldByMe) {
-                              void startChat();
+                              router.push(`/checkout?productId=${encodeURIComponent(product.id)}`);
                             } else if (canHold) {
                               void holdProduct();
                             }
@@ -595,7 +586,7 @@ export default function ProductDetailPage() {
                   )}
 
                   <p className="text-[11px] text-[#88726c] text-center pt-1">
-                    Được bảo vệ 100% bởi REWORE Escrow: Tiền chỉ chuyển cho người bán sau khi bạn nhận và kiểm định hàng.
+                    Giữ hàng 1 giờ: thanh toán trong thời gian giữ, quá hạn món được mở lại và bạn bị trừ 5 điểm uy tín.
                   </p>
                 </div>
 

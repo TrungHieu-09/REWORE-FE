@@ -22,6 +22,7 @@ import {
   type ReputationInfo,
   type SellerSubscriptionData,
 } from "../../../lib/api";
+import TopupModal from "../../../components/TopupModal";
 import { notifySellerDataChanged } from "../../../lib/seller-sync";
 
 type ProductForm = {
@@ -81,6 +82,7 @@ export default function NewSellerProductPage() {
   const [slides, setSlides] = useState<MediaSlide[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState("");
+  const [topupNeeded, setTopupNeeded] = useState<number | null>(null);
   const [toast, setToast] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -154,8 +156,12 @@ export default function NewSellerProductPage() {
     setErrors((current) => ({ ...current, ...mappedErrors }));
   };
 
-  const handleSubmit = async (event: FormEvent) => {
+  const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    void doSubmit();
+  };
+
+  const doSubmit = async () => {
     setSubmitError("");
     setToast("");
 
@@ -188,7 +194,9 @@ export default function NewSellerProductPage() {
       await refreshMe();
       window.setTimeout(() => router.push("/seller/inventory"), 700);
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.status === 402) {
+        setTopupNeeded(Math.round((parsePrice(form.price) * feeRate) / 100));
+      } else if (err instanceof ApiError) {
         applyApiFieldErrors(err.errors);
         setSubmitError(err.message);
       } else {
@@ -202,6 +210,16 @@ export default function NewSellerProductPage() {
   return (
     <div className="seller-create-root">
         {toast && <div className="admin-toast">{toast}</div>}
+        {topupNeeded !== null && (
+          <TopupModal
+            required={topupNeeded}
+            onClose={() => setTopupNeeded(null)}
+            onPaid={() => {
+              setTopupNeeded(null);
+              void doSubmit();
+            }}
+          />
+        )}
         <main className="seller-create-layout">
           {!isLoading && !canManageProducts ? (
             <section className="seller-create-locked">

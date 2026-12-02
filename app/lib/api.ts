@@ -348,6 +348,8 @@ export type ReputationInfo = {
 export type ProductHoldItem = {
   id: string;
   productId: string;
+  orderId?: string | null;
+  buyerMarkedPaid?: boolean;
   status: string;
   expiresAt: string;
   createdAt: string;
