@@ -416,11 +416,15 @@ export type WalletWithdrawal = {
   accountName: string;
   status: "PENDING" | "COMPLETED" | "REJECTED";
   note: string | null;
+  processedAt?: string | null;
   createdAt: string;
 };
 
 export type AdminWithdrawal = WalletWithdrawal & {
   user: { id: string; name: string; email: string; sellerProfile?: { shopName: string } | null };
+  qrUrl?: string;
+  bankCode?: string;
+  transferMemo?: string;
 };
 
 export type WalletInfo = {

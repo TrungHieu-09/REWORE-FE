@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { ApiError, sellerApi } from "@/app/lib/api";
+import BankSelect from "@/app/components/BankSelect";
 
 const inputClass =
   "w-full px-4 py-2.5 bg-white border border-[#dbc1b9]/60 rounded-xl text-sm text-[#231a11] focus:outline-none focus:border-[#974226]";
@@ -89,7 +90,7 @@ export default function PayoutInfo() {
       <div className="grid sm:grid-cols-2 gap-4">
         <label className="block text-sm">
           <span className="block text-xs font-bold text-[#55433d] mb-1">Ngân hàng</span>
-          <input className={inputClass} value={fields.bankName} onChange={(e) => set("bankName", e.target.value)} placeholder="MB Bank, Vietcombank..." />
+          <BankSelect className={inputClass} value={fields.bankName} onChange={(v) => set("bankName", v)} />
         </label>
         <label className="block text-sm">
           <span className="block text-xs font-bold text-[#55433d] mb-1">Số tài khoản</span>
