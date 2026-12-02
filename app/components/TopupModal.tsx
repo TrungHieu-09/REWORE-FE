@@ -7,13 +7,15 @@ type Props = {
   /** Số dư ví tối thiểu cần có để làm tiếp việc đang dở (vd: phí đăng bán). */
   required: number;
   reason?: string;
+  /** Việc sẽ tự làm tiếp sau khi nạp xong, vd: "đăng món", "ra giá". */
+  action?: string;
   onClose: () => void;
   /** Gọi khi ví đã đủ tiền (tiền vào ví thật sự). */
   onPaid: () => void;
 };
 
 /** Hết tiền trong ví giữa chừng: hiện mã QR nạp đúng số còn thiếu, tự phát hiện khi tiền vào rồi làm tiếp. */
-export default function TopupModal({ required, reason = "Số dư ví không đủ để thanh toán phí đăng bán.", onClose, onPaid }: Props) {
+export default function TopupModal({ required, reason = "Số dư ví không đủ để thanh toán phí đăng bán.", action = "đăng món", onClose, onPaid }: Props) {
   const [info, setInfo] = useState<WalletInfo | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -82,7 +84,7 @@ export default function TopupModal({ required, reason = "Số dư ví không đ�
               <span className="material-symbols-outlined text-[36px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
             </span>
             <h3 className="mt-4 text-xl font-bold text-[#231a11]">Nạp tiền thành công</h3>
-            <p className="mt-1 text-sm text-[#55433d]">Đang tiếp tục đăng món của bạn...</p>
+            <p className="mt-1 text-sm text-[#55433d]">Đang tiếp tục {action} cho bạn...</p>
           </div>
         ) : (
           <>
@@ -126,7 +128,7 @@ export default function TopupModal({ required, reason = "Số dư ví không đ�
                 </div>
                 <p className="mt-4 flex items-center justify-center gap-2 text-xs text-[#88726c]">
                   <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-[#974226]" />
-                  Chuyển khoản xong, hệ thống tự nhận tiền và đăng món cho bạn
+                  Chuyển khoản xong, hệ thống tự nhận tiền và {action} cho bạn
                 </p>
               </>
             )}

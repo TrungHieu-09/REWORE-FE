@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import BankSelect from "@/app/components/BankSelect";
 import { ApiError, walletApi, type WalletInfo } from "@/app/lib/api";
 
 const formatVnd = (n: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(n);
@@ -12,6 +13,10 @@ const TYPE_LABEL = {
   LISTING_REFUND: "Hoàn phí đăng bán",
   WITHDRAWAL: "Rút tiền",
   WITHDRAWAL_REFUND: "Hoàn tiền rút",
+  AUCTION_FORFEIT: "Mất cọc đấu giá",
+  AUCTION_COMPENSATION: "Bồi thường đấu giá",
+  AUCTION_PAYMENT: "Trả tiền đấu giá",
+  AUCTION_SALE: "Bán đấu giá",
 } as const;
 const WITHDRAW_STATUS = {
   PENDING: { label: "Chờ chuyển khoản", tone: "bg-[#fff2de] text-[#8b4c09]" },
@@ -34,7 +39,9 @@ const dayLabel = (value: string) => {
 const timeOnly = (value: string) => new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 
 // Ví người bán: xem số dư, nạp tiền qua QR SePay (tự cộng khi chuyển khoản thành công), rút tiền về ngân hàng.
-export default function WalletPanel() {
+export default function WalletPanel({ audience = "seller" }: { audience?: "seller" | "user" }) {
+  const isUser = audience === "user";
+  const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
   const [info, setInfo] = useState<WalletInfo | null>(null);
   const [mode, setMode] = useState<Mode>("topup");
   const [amount, setAmount] = useState(0); // số tiền đã xác nhận (đang hiện QR)
@@ -47,6 +54,7 @@ export default function WalletPanel() {
   const [withdrawInput, setWithdrawInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [bankEditing, setBankEditing] = useState(false);
 
   const load = useCallback(async (value?: number) => {
     try {
@@ -153,13 +161,24 @@ export default function WalletPanel() {
       setError(`Rút tối thiểu ${formatVnd(info.minWithdraw)}.`);
       return;
     }
-    if (value > info.balance) {
-      setError("Số dư ví không đủ.");
+    const spendable = info.available ?? info.balance;
+    if (value > spendable) {
+      setError(
+        spendable < info.balance
+          ? `Bạn đang bị giữ cọc đấu giá, chỉ rút được tối đa ${formatVnd(spendable)}.`
+          : "Số dư ví không đủ."
+      );
+      return;
+    }
+    const needBank = !bank.configured || bankEditing;
+    if (needBank && (!bankForm.bankName || !bankForm.accountNumber.trim() || !bankForm.accountName.trim())) {
+      setError("Chọn ngân hàng và nhập đủ số tài khoản, tên chủ tài khoản.");
       return;
     }
     setBusy(true);
     try {
-      const res = await walletApi.withdraw(value);
+      const res = await walletApi.withdraw(value, needBank ? { bankName: bankForm.bankName, accountNumber: bankForm.accountNumber.trim(), accountName: bankForm.accountName.trim() } : undefined);
+      setBankEditing(false);
       setNotice(res.message);
       setWithdrawInput("");
       await load();
@@ -197,8 +216,19 @@ export default function WalletPanel() {
           </p>
           <p className="tabular-nums text-4xl sm:text-5xl font-bold tracking-tight mt-2">{formatVnd(info.balance)}</p>
           <p className="text-xs text-[#ffeee1]/80 mt-2 max-w-md leading-relaxed">
-            Ví dùng để trả phí sàn {info.feePercent}% khi đăng bán. Tiền bán hàng người mua chuyển thẳng vào tài khoản ngân hàng của bạn.
+            {isUser
+              ? (info.depositPercent ?? 0) > 0
+                ? (info.depositPercent ?? 0) >= 100
+                  ? "Ra giá đấu giá: số tiền ra giá được giữ trong ví đến khi phiên kết thúc. Thắng thì tự chuyển cho người bán, thua thì tự hoàn lại."
+                  : `Ví dùng làm tiền cọc khi ra giá đấu giá (${info.depositPercent}% giá ra). Thắng mà không thanh toán sẽ mất cọc.`
+                : "Ví lưu số dư của bạn: nạp tiền bằng QR và rút về ngân hàng khi cần."
+              : `Ví dùng để trả phí sàn ${info.feePercent}% khi đăng bán. Tiền bán hàng người mua chuyển thẳng vào tài khoản ngân hàng của bạn.`}
           </p>
+          {(info.locked ?? 0) > 0 && (
+            <p className="mt-2 inline-flex rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-[#ffeee1]">
+              Đang giữ cho đấu giá {formatVnd(info.locked ?? 0)} · khả dụng {formatVnd(info.available ?? 0)}
+            </p>
+          )}
         </div>
 
         <div className="relative mt-6 grid grid-cols-2 gap-3 sm:gap-4">
@@ -316,10 +346,35 @@ export default function WalletPanel() {
               <p className="text-xs text-[#88726c] mt-0.5">Tối thiểu {formatVnd(info.minWithdraw)} mỗi lần rút.</p>
             </div>
 
-            {!bank.configured ? (
-              <p className="rounded-2xl bg-[#fff2de] border border-[#f3cca0] p-4 text-sm text-[#8b4c09]">
-                Bạn chưa có tài khoản ngân hàng nhận tiền. Hãy cập nhật ở phần cài đặt shop (tab &quot;Nhận tiền&quot; với người dùng thường) trước khi rút.
-              </p>
+            {!bank.configured || bankEditing ? (
+              <div className="rounded-2xl border border-[#f2dfd1] bg-[#fff8f5] p-4 space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#88726c]">Tài khoản nhận tiền</p>
+                <BankSelect
+                  value={bankForm.bankName}
+                  onChange={(v) => setBankForm({ ...bankForm, bankName: v })}
+                  className="w-full px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm focus:outline-none focus:border-[#974226]"
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    value={bankForm.accountNumber}
+                    onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value })}
+                    inputMode="numeric"
+                    placeholder="Số tài khoản"
+                    className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm focus:outline-none focus:border-[#974226]"
+                  />
+                  <input
+                    value={bankForm.accountName}
+                    onChange={(e) => setBankForm({ ...bankForm, accountName: e.target.value.toUpperCase() })}
+                    placeholder="Tên chủ tài khoản"
+                    className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm focus:outline-none focus:border-[#974226]"
+                  />
+                </div>
+                {bank.configured && (
+                  <button type="button" onClick={() => setBankEditing(false)} className="text-xs font-semibold text-[#974226] hover:underline">
+                    Dùng lại tài khoản đã lưu
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="flex items-center gap-3 rounded-2xl bg-[#fff8f5] border border-[#f2dfd1] p-4">
                 <span className="w-11 h-11 rounded-xl bg-[#ffdbd0] text-[#974226] flex items-center justify-center shrink-0">
@@ -330,6 +385,11 @@ export default function WalletPanel() {
                   <p className="font-semibold text-[#231a11]">{bank.bankName} · <span className="font-mono">{bank.accountNumber}</span></p>
                   <p className="text-[#55433d] truncate">{bank.accountName}</p>
                 </div>
+                {isUser && (
+                  <button type="button" onClick={() => setBankEditing(true)} className="ml-auto text-xs font-semibold text-[#974226] hover:underline">
+                    Đổi
+                  </button>
+                )}
               </div>
             )}
 
@@ -464,7 +524,7 @@ export default function WalletPanel() {
           <div className="flex flex-col items-center text-center py-12 px-4 gap-2">
             <span className="material-symbols-outlined text-[48px] text-[#dbc1b9]">receipt_long</span>
             <p className="text-sm font-semibold text-[#231a11]">Chưa có giao dịch nào</p>
-            <p className="text-xs text-[#88726c]">Nạp tiền hoặc đăng bán để thấy lịch sử tại đây.</p>
+            <p className="text-xs text-[#88726c]">Nạp tiền để thấy lịch sử giao dịch tại đây.</p>
           </div>
         ) : (
           <div>

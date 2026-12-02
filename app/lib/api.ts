@@ -403,7 +403,7 @@ export type OrderPaymentInfo = PaymentInfo & {
 
 export type WalletTransaction = {
   id: string;
-  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND" | "WITHDRAWAL" | "WITHDRAWAL_REFUND";
+  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND" | "WITHDRAWAL" | "WITHDRAWAL_REFUND" | "AUCTION_FORFEIT" | "AUCTION_COMPENSATION" | "AUCTION_PAYMENT" | "AUCTION_SALE";
   refId?: string | null;
   amount: number;
   balanceAfter: number;
@@ -432,6 +432,9 @@ export type AdminWithdrawal = WalletWithdrawal & {
 
 export type WalletInfo = {
   balance: number;
+  locked?: number;
+  available?: number;
+  depositPercent?: number;
   feePercent: number;
   minTopup: number;
   minWithdraw: number;
@@ -987,11 +990,11 @@ export const walletApi = {
   get: (amount?: number) =>
     apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
   balance: () => apiRequest<ApiItemResponse<{ balance: number }>>("/api/wallet/balance", { auth: true }),
-  withdraw: (amount: number) =>
+  withdraw: (amount: number, bank?: { bankName: string; accountNumber: string; accountName: string }) =>
     apiRequest<ApiItemResponse<WalletWithdrawal> & { message: string }>("/api/wallet/withdrawals", {
       method: "POST",
       auth: true,
-      body: JSON.stringify({ amount }),
+      body: JSON.stringify({ amount, ...(bank ?? {}) }),
     }),
 };
 

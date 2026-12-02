@@ -414,6 +414,13 @@ export default function Navbar() {
                             <span className="material-symbols-outlined text-[18px]">receipt_long</span>
                             Đơn hàng của tôi
                           </Link>
+                          <Link
+                            href="/wallet"
+                            className="flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-[#231a11] hover:bg-[#fff8f5]"
+                          >
+                            <span className="material-symbols-outlined text-[18px]">account_balance_wallet</span>
+                            Ví của tôi
+                          </Link>
                         </>
                       )}
 

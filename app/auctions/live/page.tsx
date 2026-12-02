@@ -1,5 +1,6 @@
 "use client";
 
+import TopupModal from "@/app/components/TopupModal";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -12,6 +13,7 @@ import {
   bidsApi,
   conversationsApi,
   sellerDisplayName,
+  walletApi,
   type Auction,
   type Bid,
 } from "@/app/lib/api";
@@ -80,6 +82,22 @@ function LiveAuctionContent() {
   const [bidPlaced, setBidPlaced] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [deposit, setDeposit] = useState<{ required: number; amount: number } | null>(null);
+  const [wallet, setWallet] = useState<{ available: number; pct: number } | null>(null);
+
+  const refreshWallet = useCallback(() => {
+    if (!isLoggedIn) return;
+    walletApi
+      .get()
+      .then((res) => setWallet({ available: res.data.available ?? res.data.balance, pct: res.data.depositPercent ?? 10 }))
+      .catch(() => undefined);
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    refreshWallet();
+    window.addEventListener("rewore:wallet-changed", refreshWallet);
+    return () => window.removeEventListener("rewore:wallet-changed", refreshWallet);
+  }, [refreshWallet]);
   const [chatBusy, setChatBusy] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const finalizedSyncRef = useRef<string | null>(null);
@@ -197,6 +215,8 @@ function LiveAuctionContent() {
   const sellerName = sellerDisplayName(auction?.product?.seller ?? auction?.seller, sellerDisplayName(seller, "Seller"));
   const minIncrement = auction?.minIncrement ?? 0;
   const currentBid = Math.max(auction?.currentBid ?? 0, bids[0]?.amount ?? 0);
+  // Chưa ai ra giá: được ra bằng giá khởi điểm. Đã có người ra giá: giá hiện tại + bước giá.
+  const minBid = bids.length > 0 ? currentBid + minIncrement : auction?.startPrice ?? currentBid;
   const watching = auction?._count?.bids ?? bids.length;
   const { display: timeDisplay, seconds } = useCountdown(auction?.endTime);
   const isEndingSoon = auction?.status === "LIVE" && seconds <= 30;
@@ -239,12 +259,32 @@ function LiveAuctionContent() {
     return () => window.clearTimeout(timer);
   }, [isWinner, auction, openAuctionChat]);
 
-  async function quickBid(increment: number) {
-    await placeBid(currentBid + increment);
+  function quickBid(increment: number) {
+    setBidAmount(currentBid + increment);
   }
 
-  async function placeBid(amount = bidAmount) {
-    if (amount <= currentBid || !auction) return;
+  const [ending, setEnding] = useState(false);
+  async function endAuctionNow() {
+    if (!auction) return;
+    const hasBid = bids.length > 0;
+    const text = hasBid
+      ? `Kết thúc phiên ở giá ${fmt(currentBid)}? Người đang dẫn đầu sẽ thắng, tiền được chuyển vào ví của bạn.`
+      : "Chưa có ai ra giá. Kết thúc phiên ngay? Món sẽ trở lại cửa hàng.";
+    if (!window.confirm(text)) return;
+    setEnding(true);
+    try {
+      const res = await auctionsApi.close(auction.id);
+      setAuction(res.data);
+      setMessage(hasBid ? "Đã kết thúc phiên. Tiền của người thắng đã vào ví của bạn, hãy gửi hàng." : "Đã kết thúc phiên, món đã trở lại cửa hàng.");
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể kết thúc phiên.");
+    } finally {
+      setEnding(false);
+    }
+  }
+
+  async function placeBid(amount = bidAmount || minBid) {
+    if (amount < minBid || !auction) return;
     if (!isLoggedIn) {
       setMessage("Please log in before placing a bid.");
       return;
@@ -254,10 +294,24 @@ function LiveAuctionContent() {
       const newEntry = mapBid(res.data);
       setBids((prev) => [newEntry, ...prev]);
       setBidAmount(amount + minIncrement);
+      refreshWallet();
       setBidPlaced(true);
       setTimeout(() => setBidPlaced(false), 2500);
       historyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 402) {
+        // Chưa đủ tiền cọc trong ví: mở mã QR nạp đúng số còn thiếu, nạp xong tự ra giá lại.
+        try {
+          const wallet = await walletApi.get();
+          const pct = wallet.data.depositPercent ?? 10;
+          const need = pct >= 100 ? amount : Math.max(10000, Math.round((amount * pct) / 100));
+          setDeposit({ required: need + (wallet.data.locked ?? 0), amount });
+          setMessage(err.message);
+          return;
+        } catch {
+          /* rơi xuống hiện thông báo lỗi */
+        }
+      }
       setMessage(err instanceof ApiError ? err.message : "Could not place bid.");
     }
   }
@@ -380,8 +434,9 @@ function LiveAuctionContent() {
 
           <div className="la-trust-row">
             <span className="material-symbols-outlined" style={{ fontSize: 18, color: "#88726c" }}>shield_person</span>
-            <span className="la-trust-text">Minimum increment: {fmt(minIncrement)}</span>
-            <span className="la-eligible-badge">Eligible</span>
+            <span className="la-trust-text">
+              Ra giá tối thiểu <strong>{fmt(minBid)}</strong> · bước giá {fmt(minIncrement)}
+            </span>
           </div>
 
           <div className="la-quick-bids">
@@ -401,19 +456,48 @@ function LiveAuctionContent() {
             <span className="la-currency-prefix">₫</span>
             <input
               className="la-bid-input"
-              type="number"
-              value={bidAmount}
-              onChange={(e) => setBidAmount(Number(e.target.value))}
-              min={currentBid + minIncrement}
-              step={minIncrement}
+              type="text"
+              inputMode="numeric"
+              value={bidAmount > 0 ? new Intl.NumberFormat("vi-VN").format(bidAmount) : ""}
+              placeholder={`Tối thiểu ${new Intl.NumberFormat("vi-VN").format(minBid)}`}
+              onChange={(e) => setBidAmount(Number(e.target.value.replace(/[^\d]/g, "")) || 0)}
               disabled={!isLiveAuction || isOwnAuction}
             />
           </div>
+          {isLiveAuction && !isOwnAuction && bidAmount > 0 && bidAmount < minBid && (
+            <p className="la-trust-text" style={{ margin: "8px 4px 0", fontSize: 12, color: "#ba1a1a" }}>
+              Giá bạn nhập thấp hơn mức tối thiểu {fmt(minBid)}{bids.length > 0 ? ` (giá hiện tại ${fmt(currentBid)} + bước giá ${fmt(minIncrement)})` : ""}.
+            </p>
+          )}
+          {isLiveAuction && !isOwnAuction && wallet && wallet.pct > 0 && (
+            <p className="la-trust-text" style={{ margin: "8px 4px 0", fontSize: 12 }}>
+              {wallet.pct >= 100 ? "Số tiền ra giá" : `Tiền cọc ${wallet.pct}%`} ={" "}
+              <strong>{fmt(wallet.pct >= 100 ? bidAmount || minBid : Math.max(10000, Math.round(((bidAmount || minBid) * wallet.pct) / 100)))}</strong>
+              {" "}· Ví khả dụng <strong>{fmt(wallet.available)}</strong>.{" "}
+              <Link href="/wallet" style={{ color: "#974226", fontWeight: 600 }}>Nạp ví</Link>
+              {wallet.pct >= 100
+                ? " · Tiền nằm trong ví đến khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
+                : " · Cọc vẫn là tiền của bạn, chỉ mất nếu thắng mà không thanh toán."}
+            </p>
+          )}
+
+          {isOwnAuction && isLiveAuction && (
+            <button
+              type="button"
+              className="la-place-bid-btn"
+              style={{ background: "#556138", marginBottom: 12 }}
+              disabled={ending}
+              onClick={() => void endAuctionNow()}
+            >
+              {ending ? "Đang kết thúc..." : bids.length > 0 ? `Kết thúc phiên · chốt giá ${fmt(currentBid)}` : "Kết thúc phiên"}
+              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>gavel</span>
+            </button>
+          )}
 
           <button
             className="la-place-bid-btn"
             onClick={() => placeBid()}
-            disabled={!isLiveAuction || isOwnAuction || bidAmount < currentBid + minIncrement}
+            disabled={!isLiveAuction || isOwnAuction || (bidAmount || minBid) < minBid}
           >
             {isOwnAuction
               ? "Phiên đấu giá của shop bạn"
@@ -559,6 +643,20 @@ function LiveAuctionContent() {
           </div>
         </aside>
       </div>
+      )}
+      {deposit && (
+        <TopupModal
+          required={deposit.required}
+          reason="Cần có đủ số tiền ra giá trong Ví của tôi. Tiền được giữ tới khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
+          action="ra giá"
+          onClose={() => setDeposit(null)}
+          onPaid={() => {
+            const amount = deposit.amount;
+            setDeposit(null);
+            setMessage("");
+            void placeBid(amount);
+          }}
+        />
       )}
     </div>
   );
