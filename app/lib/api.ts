@@ -1312,6 +1312,14 @@ export const adminApi = {
         body: JSON.stringify({ reason: reason?.trim() || "Từ chối bởi Admin" }),
       }
     ),
+  deleteSubscriptionRequest: (id: string) =>
+    apiRequest<{ success: true; message: string }>(
+      `/api/admin/subscription-requests/${id}`,
+      {
+        method: "DELETE",
+        auth: true,
+      }
+    ),
   creditWallet: (payload: { email: string; amount: number; note: string }) =>
     apiRequest<{ success: true; message: string; data: { balance: number } }>("/api/admin/wallets/credit", {
       method: "POST",

@@ -96,6 +96,33 @@ export default function AdminSellersPage() {
     }
   };
 
+  const handleDeleteSub = async (reqItem: AdminSubscriptionRequest) => {
+    const shopLabel = reqItem.sellerProfile?.shopName ?? reqItem.sellerProfile?.user?.name ?? "shop";
+    const refText = reqItem.paymentReference ? ` (Mã CK: ${reqItem.paymentReference})` : "";
+    if (!window.confirm(`Xoá giao dịch gói ${reqItem.plan} (${reqItem.durationMonths} tháng) của "${shopLabel}"${refText}?`)) {
+      return;
+    }
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      await adminApi.deleteSubscriptionRequest(reqItem.id);
+      setActivatedSubs((items) => items.filter((item) => item.id !== reqItem.id));
+      setPendingSubs((items) => items.filter((item) => item.id !== reqItem.id));
+      setMessage({
+        type: "ok",
+        text: `Đã xoá giao dịch gói Premium của ${shopLabel}.`,
+      });
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể xoá giao dịch gói Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
+
   const openEdit = (seller: SellerApplication) => {
     setEditing(seller);
     setEditForm({
@@ -355,6 +382,7 @@ export default function AdminSellersPage() {
                   <th className="px-4 py-2.5">Số tiền</th>
                   <th className="px-4 py-2.5">Mã CK</th>
                   <th className="px-4 py-2.5">Kích hoạt</th>
+                  <th className="px-4 py-2.5 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
@@ -368,6 +396,16 @@ export default function AdminSellersPage() {
                     <td className="px-4 py-3 font-mono text-xs">{reqItem.paymentReference ?? "-"}</td>
                     <td className="px-4 py-3 text-xs text-[#3d4a22]">
                       {reqItem.note || "Đã kích hoạt"} · {formatDateOnly(reqItem.reviewedAt || reqItem.createdAt)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={busySubId === reqItem.id}
+                        onClick={() => void handleDeleteSub(reqItem)}
+                        className="rounded-lg border border-[#ba1a1a]/40 px-3 py-1.5 text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                      >
+                        {busySubId === reqItem.id ? "Đang xoá..." : "Xoá"}
+                      </button>
                     </td>
                   </tr>
                 ))}
