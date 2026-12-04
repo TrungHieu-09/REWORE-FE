@@ -31,16 +31,9 @@ export function StatCard({
         <span className="sp-rep-num">{value}</span>
       </div>
       {typeof progress === "number" && (
-        <>
-          <div className="sp-rep-track">
-            <div className="sp-rep-fill" style={{ width: `${Math.min(Math.max(progress, 0), 100)}%` }} />
-          </div>
-          <div className="sp-rep-tiers">
-            <span>Starter</span>
-            <span>Trusted</span>
-            <span>Elite</span>
-          </div>
-        </>
+        <div className="sp-rep-track">
+          <div className="sp-rep-fill" style={{ width: `${Math.min(Math.max(progress, 0), 100)}%` }} />
+        </div>
       )}
     </article>
   );

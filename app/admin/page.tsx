@@ -21,8 +21,12 @@ export default function AdminDashboardPage() {
   const [chartData, setChartData] = useState<GrowthPoint[]>([]);
   const [overview, setOverview] = useState<{
     total_users: number;
+    total_users_all?: number;
     total_sellers_approved: number;
+    total_sellers_all?: number;
     total_orders: number;
+    today_orders?: number;
+    paid_orders_count?: number;
     gmv_total: number;
     pending_sellers_count: number;
     open_reports_count: number;
@@ -77,30 +81,66 @@ export default function AdminDashboardPage() {
     applications.filter((item) => item.status === "PENDING" || item.status === "PENDING_VERIFICATION").length;
   const approvedSellers =
     overview?.total_sellers_approved ??
-    applications.filter((item) => item.status === "APPROVED").length;
+    applications.filter((item) => item.status === "APPROVED" && !item.user?.isBanned).length;
+  const approvedSellersAll = overview?.total_sellers_all ?? applications.filter((item) => item.status === "APPROVED").length;
   const openReports =
     overview?.open_reports_count ?? reports.filter((item) => item.status === "OPEN").length;
-  const todaysOrders = orders.filter((item) => {
-    const created = new Date(item.createdAt);
-    const today = new Date();
-    return created.toDateString() === today.toDateString();
-  }).length;
-  const gmv = overview?.gmv_total ?? orders
-    .filter((item) => item.paymentStatus === "PAID" || item.status === "PAID" || item.status === "SHIPPED" || item.status === "DELIVERED")
-    .reduce((sum, item) => sum + item.totalPrice, 0);
-  const totalUsers = overview?.total_users ?? users.length;
+  const todaysOrders =
+    overview?.today_orders ??
+    orders.filter((item) => {
+      const created = new Date(item.createdAt);
+      const today = new Date();
+      return created.toDateString() === today.toDateString();
+    }).length;
+  const validPaidOrders = orders.filter(
+    (item) =>
+      (item.paymentStatus === "PAID" || item.status === "PAID" || item.status === "SHIPPED" || item.status === "DELIVERED" || item.status === "COMPLETED") &&
+      item.status !== "CANCELLED" &&
+      item.status !== "REFUNDED"
+  );
+  const gmv =
+    overview?.gmv_total ??
+    validPaidOrders.reduce((sum, item) => sum + item.totalPrice, 0);
+  const paidOrdersCount = overview?.paid_orders_count ?? validPaidOrders.length;
+  const totalUsers = overview?.total_users ?? users.filter((u) => !u.isBanned).length;
+  const totalUsersAll = overview?.total_users_all ?? users.length;
   const platformFees = overview?.platform_fees_total ?? 0;
   const pendingPayouts = overview?.pending_payout_total ?? 0;
 
   const stats = useMemo(
     () => [
-      { icon: "group", label: "Tổng người dùng", value: String(totalUsers), sub: "Active accounts", progress: 64 },
-      { icon: "verified_user", label: "Seller đã duyệt", value: String(approvedSellers), sub: "Approved shops", progress: 72 },
-      { icon: "payments", label: "GMV", value: formatVnd(gmv), sub: "Paid orders", progress: 58 },
-      { icon: "today", label: "Đơn hôm nay", value: String(todaysOrders), sub: "New orders", progress: 46 },
-      { icon: "receipt_long", label: "Phí sàn đã thu", value: formatVnd(platformFees), sub: `Chờ chuyển seller: ${formatVnd(pendingPayouts)}`, progress: 52 },
+      {
+        icon: "group",
+        label: "Người dùng hoạt động",
+        value: String(totalUsers),
+        sub: totalUsersAll > totalUsers ? `${totalUsersAll} tổng (${totalUsersAll - totalUsers} đã khoá)` : "Tài khoản đang hoạt động",
+      },
+      {
+        icon: "verified_user",
+        label: "Seller đang hoạt động",
+        value: String(approvedSellers),
+        sub: approvedSellersAll > approvedSellers ? `${approvedSellersAll} đã duyệt (${approvedSellersAll - approvedSellers} đã khoá)` : "Shop đã duyệt",
+      },
+      {
+        icon: "payments",
+        label: "GMV đơn hợp lệ",
+        value: formatVnd(gmv),
+        sub: `${paidOrdersCount} đơn đã thanh toán (trừ đơn huỷ)`,
+      },
+      {
+        icon: "today",
+        label: "Đơn hôm nay",
+        value: String(todaysOrders),
+        sub: `Tổng ${overview?.total_orders ?? orders.length} đơn trên hệ thống`,
+      },
+      {
+        icon: "receipt_long",
+        label: "Phí sàn đã thu",
+        value: formatVnd(platformFees),
+        sub: `Chờ chuyển seller: ${formatVnd(pendingPayouts)}`,
+      },
     ],
-    [approvedSellers, gmv, pendingPayouts, platformFees, todaysOrders, totalUsers]
+    [approvedSellers, approvedSellersAll, gmv, orders.length, overview?.total_orders, paidOrdersCount, pendingPayouts, platformFees, todaysOrders, totalUsers, totalUsersAll]
   );
 
   return (

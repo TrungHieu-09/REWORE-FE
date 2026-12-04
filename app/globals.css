@@ -4486,6 +4486,13 @@ a {
   padding: 22px 20px;
 }
 
+.admin-stat-card .sp-rep-num {
+  font-size: clamp(24px, 2.2vw, 34px);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
 .admin-stat-sub {
   margin-top: 2px;
   font-family: var(--font-manrope), sans-serif;

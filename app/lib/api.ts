@@ -1452,9 +1452,13 @@ export const adminApi = {
   statsOverview: () =>
     apiRequest<ApiItemResponse<{
       total_users: number;
+      total_users_all?: number;
       total_sellers_approved: number;
+      total_sellers_all?: number;
       total_products: number;
       total_orders: number;
+      today_orders?: number;
+      paid_orders_count?: number;
       gmv_total: number;
       pending_sellers_count: number;
       open_reports_count: number;
