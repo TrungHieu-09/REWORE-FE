@@ -17,24 +17,27 @@ function maskPhone(phone?: string | null) {
 }
 
 const REASON_LABELS: Record<string, string> = {
+  HOLD_EXPIRED: "Giữ hàng quá 1 giờ không mua",
+  HOLD_CONVERTED: "Mua sản phẩm đang giữ trong 1 giờ",
+  COMPLETED_ORDER: "Hoàn tất đơn hàng",
+  PAID_ON_TIME: "Thanh toán đúng hạn",
+  CANCELLED_UNPAID: "Huỷ / quá hạn thanh toán đơn",
   UNPAID_ORDER: "Không thanh toán đơn hàng",
   AUCTION_UNPAID: "Thắng đấu giá nhưng không thanh toán",
   SELLER_CANCEL_PAID: "Huỷ đơn đã được thanh toán",
+  LATE_SHIPMENT: "Giao hàng quá hạn",
   SHIP_OVERDUE: "Giao hàng quá hạn",
   ORDER_COMPLETED: "Đơn hàng hoàn tất",
   ADMIN_ADJUST: "Admin điều chỉnh",
 };
 
-function ReputationPanel() {
-  const [info, setInfo] = useState<ReputationInfo | null>(null);
+function formatReasonLabel(reason: string): string {
+  if (REASON_LABELS[reason]) return REASON_LABELS[reason];
+  if (reason.startsWith("ADMIN:")) return `Admin điều chỉnh: ${reason.slice(6)}`;
+  return reason;
+}
 
-  useEffect(() => {
-    authApi
-      .reputation()
-      .then((res) => setInfo(res.data))
-      .catch(() => undefined);
-  }, []);
-
+function ReputationPanel({ info }: { info: ReputationInfo | null }) {
   if (!info) return null;
 
   return (
@@ -43,7 +46,7 @@ function ReputationPanel() {
         Điểm uy tín
       </h3>
       <p className="text-[12px] text-[#55443d] leading-relaxed mb-3">
-        Mọi tài khoản bắt đầu từ 80 điểm. Cần từ <strong>{info.minToSell}</strong> điểm để đăng bán. Từ <strong>{info.minToBuy}</strong> điểm trở lên mua, giữ hàng và đặt giá bình thường.
+        Mọi tài khoản bắt đầu từ 100 điểm. Cần từ <strong>{info.minToSell}</strong> điểm để đăng bán. Từ <strong>{info.minToBuy}</strong> điểm trở lên mua, giữ hàng và đặt giá bình thường.
       </p>
       {info.score <= 0 ? (
         <p className="text-[12px] text-[#93000a] bg-[#ffdad6] rounded-lg px-3 py-2 mb-3">
@@ -60,7 +63,7 @@ function ReputationPanel() {
         <ul className="space-y-2">
           {info.events.slice(0, 5).map((event) => (
             <li key={event.id} className="flex items-start justify-between gap-3 text-[12px]">
-              <span className="text-[#55443d]">{REASON_LABELS[event.reason] ?? event.reason}</span>
+              <span className="text-[#55443d]">{formatReasonLabel(event.reason)}</span>
               <span className={`font-bold shrink-0 ${event.delta > 0 ? "text-[#556138]" : "text-[#ba1a1a]"}`}>
                 {event.delta > 0 ? "+" : ""}
                 {event.delta}
@@ -75,11 +78,19 @@ function ReputationPanel() {
 
 export default function ProfileRightSidebar() {
   const [scoreVisible, setScoreVisible] = useState(false);
+  const [repInfo, setRepInfo] = useState<ReputationInfo | null>(null);
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const isSeller = !isAdmin && hasSellerConsoleAccess(user);
 
-  const buyerScore = Math.max(0, Math.min(100, user?.reputation ?? 0));
+  useEffect(() => {
+    authApi
+      .reputation()
+      .then((res) => setRepInfo(res.data))
+      .catch(() => undefined);
+  }, []);
+
+  const buyerScore = Math.max(0, Math.min(100, Math.round(repInfo?.score ?? user?.reputation ?? 100)));
 
   useEffect(() => {
     const t = setTimeout(() => setScoreVisible(true), 600);
@@ -122,7 +133,7 @@ export default function ProfileRightSidebar() {
         </p>
       </div>
 
-      <ReputationPanel />
+      <ReputationPanel info={repInfo} />
 
       {isAdmin ? (
         <div className="relative rounded-[20px] p-6 border border-[#231a11]/15 bg-[#f8e5d6]/60 overflow-hidden">

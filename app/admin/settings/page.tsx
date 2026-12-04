@@ -11,6 +11,10 @@ import { formatShortDate } from "../_utils";
 type AdminSettingsData = Awaited<ReturnType<typeof adminApi.settings>>["data"];
 
 const RULE_LABELS: Record<string, string> = {
+  COMPLETED_ORDER: "Hoàn tất đơn hàng thành công",
+  PAID_ON_TIME: "Thanh toán đơn hàng đúng hạn",
+  CANCELLED_UNPAID: "Huỷ hoặc quá hạn thanh toán đơn",
+  LATE_SHIPMENT: "Người bán giao hàng quá hạn",
   UNPAID_ORDER: "Người mua không thanh toán (đơn tự huỷ)",
   AUCTION_UNPAID: "Người thắng đấu giá không thanh toán",
   SELLER_CANCEL_PAID: "Người bán huỷ đơn đã được thanh toán",
