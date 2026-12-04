@@ -1180,6 +1180,8 @@ export type SellerSubscriptionHistoryRow = {
 export type SellerPaymentInstruction = {
   qrUrl: string;
   amount: number;
+  transferCode?: string;
+  packageLabel?: string;
   transferContent: string;
   bankCode: string;
   bankName: string;

@@ -44,6 +44,8 @@ export default function SellerPlanCard() {
   const [paymentInstruction, setPaymentInstruction] = useState<{
     qrUrl: string;
     amount: number;
+    transferCode?: string;
+    packageLabel?: string;
     transferContent: string;
     bankCode: string;
     bankName: string;
@@ -539,7 +541,7 @@ export default function SellerPlanCard() {
               </div>
               {pendingRequest && (
                 <p className="text-xs text-[#655d52]">
-                  Yêu cầu hiện tại: <strong className="text-[#231a11]">{pendingRequest.durationMonths} tháng</strong> ·{" "}
+                  Yêu cầu hiện tại: <strong className="text-[#231a11]">Premium {pendingRequest.durationMonths} tháng</strong> ·{" "}
                   <strong className="text-[#974226]">{formatVnd(paymentInstruction.amount)}</strong>
                 </p>
               )}
@@ -588,16 +590,19 @@ export default function SellerPlanCard() {
                   {formatVnd(paymentInstruction.amount)} {copiedKey === "amt" ? "✓" : "Copy"}
                 </button>
               </div>
-              <div className="flex items-center justify-between gap-2 py-1.5">
-                <span className="text-[#655d52]">Nội dung CK:</span>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-[#f2dfd1]">
+                <span className="text-[#655d52] shrink-0">Nội dung CK:</span>
                 <button
                   type="button"
                   onClick={() => handleCopy("memo", paymentInstruction.transferContent)}
-                  className="font-bold text-[#231a11] hover:text-[#974226]"
+                  className="font-bold text-right text-[#231a11] hover:text-[#974226] break-all"
                 >
                   {paymentInstruction.transferContent} {copiedKey === "memo" ? "✓" : "Copy"}
                 </button>
               </div>
+              <p className="text-[11px] text-[#786a60] pt-0.5">
+                Giữ nguyên nội dung theo định dạng <strong className="text-[#55433d]">Mã CK - Tên gói</strong> để hệ thống tự kích hoạt đúng gói.
+              </p>
             </div>
           </div>
 
