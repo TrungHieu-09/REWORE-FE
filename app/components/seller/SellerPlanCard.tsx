@@ -40,6 +40,7 @@ export default function SellerPlanCard() {
   const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
   const [history, setHistory] = useState<SellerSubscriptionHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"upgrade" | "history">("upgrade");
   const [selectedMonths, setSelectedMonths] = useState<number>(3);
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [paymentInstruction, setPaymentInstruction] = useState<{
@@ -138,8 +139,8 @@ export default function SellerPlanCard() {
       await loadSubscription();
       if (shouldScroll) {
         window.setTimeout(() => {
-          paymentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }, 60);
+          paymentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 80);
       }
     } catch (err) {
       if (seq !== createSeqRef.current) return;
@@ -156,7 +157,8 @@ export default function SellerPlanCard() {
 
   const handleSelectDuration = (months: number) => {
     setSelectedMonths(months);
-    if (paymentInstruction && months !== sub?.pendingRequest?.durationMonths) {
+    const hasPendingUnreported = Boolean(paymentInstruction && sub?.pendingRequest && !sub.pendingRequest.note?.trim());
+    if (hasPendingUnreported && months !== sub?.pendingRequest?.durationMonths) {
       void handleCreateQr(months, false);
     }
   };
@@ -251,8 +253,10 @@ export default function SellerPlanCard() {
     { icon: "workspace_premium", text: "Gắn huy hiệu SELLER PRO trên Shop, bài Feed & Tin nhắn" },
     { icon: "qr_code_2", text: "Thanh toán VietQR minh bạch vào tài khoản của sàn" },
     { icon: "bolt", text: "Báo cáo chuyển khoản xong, Admin kiểm tra và thông báo kích hoạt ngay qua Tin nhắn" },
-    { icon: "verified_user", text: "Chủ động hủy hoặc gia hạn gói bất kỳ lúc nào" },
+    { icon: "verified_user", text: "Mua thêm bất kỳ lúc nào — thời hạn mới tự động cộng dồn vào hạn hiện tại" },
   ];
+
+  const pendingCount = history.filter((item) => item.status === "PENDING").length;
 
   return (
     <div className="space-y-6">
@@ -277,6 +281,68 @@ export default function SellerPlanCard() {
         </div>
       ) : null}
 
+      {/* Top Plan Status & 2-Section Switcher */}
+      <div className="bg-white rounded-3xl border border-[#231a11]/[0.08] p-5 shadow-[0_8px_28px_rgba(35,26,17,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#786a60]">
+              Trạng thái gói hiện tại:
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tracking-wider ${
+                isPremium ? "bg-[#231a11] text-white" : "bg-[#ede1d2] text-[#55433d]"
+              }`}
+            >
+              {isPremium ? "SELLER PREMIUM PRO" : "GÓI FREE"}
+            </span>
+            {isPremium && (
+              <span className="text-xs font-semibold text-[#3d4a22]">
+                · Hiệu lực đến {expiresAt ? formatDateOnly(expiresAt) : "Vô thời hạn"}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[#655d52]">
+            {isPremium
+              ? "Bạn có thể mua thêm gói mới bất kỳ lúc nào — hệ thống sẽ tự động cộng dồn thời gian vào ngày hết hạn hiện tại."
+              : `Đang dùng gói cơ bản (${freeUsed}/${freeLimit} sản phẩm tháng này). Nâng cấp để mở bán không giới hạn & mở phiên Đấu giá.`}
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-full bg-[#f8e5d6]/80 p-1 border border-[#dbc1b9]/40 self-start md:self-auto shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("upgrade")}
+            className={`px-4 py-2 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              activeTab === "upgrade"
+                ? "bg-[#974226] text-white shadow-sm"
+                : "text-[#55433d] hover:text-[#231a11]"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">workspace_premium</span>
+            <span>Nâng cấp &amp; Gia hạn</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("history")}
+            className={`px-4 py-2 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 ${
+              activeTab === "history"
+                ? "bg-[#231a11] text-white shadow-sm"
+                : "text-[#55433d] hover:text-[#231a11]"
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">history</span>
+            <span>Lịch sử ({history.length})</span>
+            {pendingCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#c85a32] text-white text-[10px] leading-tight">
+                {pendingCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {activeTab === "upgrade" ? (
+      <>
       {/* ChatGPT-style Two-Column Plan Comparison Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* LEFT CARD: FREE PLAN */}
@@ -436,7 +502,7 @@ export default function SellerPlanCard() {
                   {busy
                     ? "Đang tạo mã VietQR..."
                     : isPremium
-                    ? `Gia hạn gói ${selectedOption.label} (${formatVnd(selectedOption.amount)})`
+                    ? `Mua thêm +${selectedOption.label} (Cộng dồn hạn) · ${formatVnd(selectedOption.amount)}`
                     : `Chọn gói ${selectedOption.label} · Tạo mã VietQR`}
                 </span>
               </button>
@@ -550,6 +616,11 @@ export default function SellerPlanCard() {
                 <p className="text-xs text-[#655d52]">
                   Yêu cầu hiện tại: <strong className="text-[#231a11]">Premium {pendingRequest.durationMonths} tháng</strong> ·{" "}
                   <strong className="text-[#974226]">{formatVnd(paymentInstruction.amount)}</strong>
+                  {isPremium && expiresAt && (
+                    <span className="text-[#3d4a22] font-semibold">
+                      {" "}· (+{pendingRequest.durationMonths} tháng cộng dồn vào hạn {formatDateOnly(expiresAt)})
+                    </span>
+                  )}
                 </p>
               )}
             </div>
@@ -561,7 +632,9 @@ export default function SellerPlanCard() {
                 onClick={() => void handleCreateQr(selectedOption.months)}
                 className="px-3.5 py-1.5 rounded-xl border border-[#dbc1b9] text-xs font-semibold text-[#974226] hover:bg-[#fff8f5] disabled:opacity-50"
               >
-                Đổi sang gói {selectedOption.label}
+                {pendingAlreadyReported
+                  ? `Tạo đơn mới: gói ${selectedOption.label}`
+                  : `Đổi sang gói ${selectedOption.label}`}
               </button>
             )}
           </div>
@@ -608,7 +681,7 @@ export default function SellerPlanCard() {
                 </button>
               </div>
               <p className="text-[11px] text-[#786a60] pt-0.5">
-                Giữ nguyên nội dung theo định dạng <strong className="text-[#55433d]">Mã CK - Tên gói</strong> để hệ thống tự kích hoạt đúng gói.
+                Chuyển khoản đúng số tiền và nội dung <strong className="text-[#55433d]">{paymentInstruction.transferContent}</strong>, sau đó bấm nút báo cáo bên dưới để Admin kích hoạt.
               </p>
             </div>
           </div>
@@ -687,41 +760,95 @@ export default function SellerPlanCard() {
         </div>
       )}
 
-      {/* Subscription History */}
-      {history.length > 0 && (
-        <div className="bg-white rounded-3xl border border-[#231a11]/[0.08] p-6 shadow-[0_8px_28px_rgba(35,26,17,0.04)] space-y-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#786a60]">
-            Lịch sử đăng ký &amp; nâng cấp gói Premium
-          </p>
-          <div className="space-y-2">
-            {history.slice(0, 5).map((item) => {
-              const badge = HISTORY_STATUS_MAP[item.status] || HISTORY_STATUS_MAP.PENDING;
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-[#fff8f5] border border-[#f2dfd1] text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div>
-                      <span className="font-bold text-[#231a11]">
-                        {item.durationMonths} tháng ·{" "}
-                        {item.amount ? formatVnd(item.amount) : "—"}
-                      </span>
-                      <span className="text-[#786a60] ml-2">
-                        {formatDateOnly(item.createdAt)}
+      </>
+      ) : (
+        /* Subscription History Section */
+        <div className="bg-white rounded-3xl border border-[#231a11]/[0.08] p-6 shadow-[0_8px_28px_rgba(35,26,17,0.04)] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f2dfd1] pb-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#231a11]">
+                Lịch sử đăng ký &amp; nâng cấp gói Premium ({history.length})
+              </p>
+              <p className="text-[11px] text-[#786a60] mt-0.5">
+                Theo dõi các gói đã mua, đã báo cáo chuyển khoản hoặc đang chờ Admin duyệt cộng dồn.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("upgrade")}
+              className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[15px]">add_circle</span>
+              <span>{isPremium ? "Mua thêm / Cộng dồn gói" : "Nâng cấp gói mới"}</span>
+            </button>
+          </div>
+
+          {history.length === 0 ? (
+            <div className="py-10 text-center space-y-3">
+              <p className="text-sm text-[#786a60]">Chưa có giao dịch nâng cấp gói Premium nào.</p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("upgrade")}
+                className="px-5 py-2.5 rounded-full bg-[#974226] text-white text-xs font-bold hover:bg-[#b65a3c] transition-colors"
+              >
+                Chọn gói nâng cấp ngay
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {history.map((item) => {
+                const isReportedPending = item.status === "PENDING" && Boolean(item.note?.trim());
+                const badge = isReportedPending
+                  ? { label: "ĐÃ BÁO CÁO ADMIN", className: "bg-[#e6efd2] text-[#3d4a22]" }
+                  : HISTORY_STATUS_MAP[item.status] || HISTORY_STATUS_MAP.PENDING;
+                return (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#fff8f5] border border-[#f2dfd1] text-xs"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-[#231a11]">
+                          Premium {item.durationMonths} tháng · {item.amount ? formatVnd(item.amount) : "—"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-white border border-[#dbc1b9]/50 text-[11px] font-semibold text-[#55433d]">
+                          Nội dung CK: Premium {item.durationMonths} thang
+                        </span>
+                        <span className="text-[#786a60]">{formatDateOnly(item.createdAt)}</span>
+                      </div>
+                      {item.note && item.status !== "REJECTED" && (
+                        <p className="text-[11px] text-[#655d52]">{item.note}</p>
+                      )}
+                      {item.rejectedReason && item.status === "REJECTED" && (
+                        <p className="text-[11px] text-[#93000a]">Lý do: {item.rejectedReason}</p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.status === "PENDING" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMonths(item.durationMonths);
+                            setActiveTab("upgrade");
+                            window.setTimeout(() => {
+                              paymentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }, 80);
+                          }}
+                          className="px-3 py-1 rounded-full border border-[#974226]/40 text-[11px] font-bold text-[#974226] hover:bg-[#feeadc]/50"
+                        >
+                          {isReportedPending ? "Xem QR / Tin nhắn" : "Quét QR / Báo cáo"}
+                        </button>
+                      )}
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badge.className}`}>
+                        {badge.label}
                       </span>
                     </div>
-                    {item.rejectedReason && item.status === "REJECTED" && (
-                      <p className="text-[11px] text-[#93000a]">Lý do: {item.rejectedReason}</p>
-                    )}
                   </div>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badge.className}`}>
-                    {badge.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

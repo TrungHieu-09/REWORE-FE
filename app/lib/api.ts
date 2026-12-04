@@ -1298,7 +1298,14 @@ export const adminApi = {
       { auth: true }
     ),
   approveSubscriptionRequest: (id: string, note?: string) =>
-    apiRequest<{ success: true; message: string; data: AdminSubscriptionRequest }>(
+    apiRequest<{
+      success: true;
+      message: string;
+      data: AdminSubscriptionRequest;
+      subscriptionExpiresAt?: string | null;
+      wasStacked?: boolean;
+      previousExpiresAt?: string | null;
+    }>(
       `/api/admin/subscription-requests/${id}/approve`,
       {
         method: "POST",

@@ -57,10 +57,12 @@ export default function AdminSellersPage() {
     setBusySubId(reqItem.id);
     setMessage(null);
     try {
-      await adminApi.approveSubscriptionRequest(reqItem.id);
+      const res = await adminApi.approveSubscriptionRequest(reqItem.id);
       setMessage({
         type: "ok",
-        text: `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`,
+        text: res.wasStacked
+          ? `Đã cộng dồn thêm ${reqItem.durationMonths} tháng gói Premium cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`
+          : `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`,
       });
       notifySellerDataChanged();
       await load();
@@ -319,7 +321,7 @@ export default function AdminSellersPage() {
                   <th className="px-4 py-2.5">Shop</th>
                   <th className="px-4 py-2.5">Gói</th>
                   <th className="px-4 py-2.5">Số tiền</th>
-                  <th className="px-4 py-2.5">Mã CK &amp; Ghi chú</th>
+                  <th className="px-4 py-2.5">Nội dung CK &amp; Ghi chú</th>
                   <th className="px-4 py-2.5">Thao tác</th>
                 </tr>
               </thead>
@@ -380,7 +382,7 @@ export default function AdminSellersPage() {
                   <th className="px-4 py-2.5">Shop</th>
                   <th className="px-4 py-2.5">Gói</th>
                   <th className="px-4 py-2.5">Số tiền</th>
-                  <th className="px-4 py-2.5">Mã CK</th>
+                  <th className="px-4 py-2.5">Nội dung CK</th>
                   <th className="px-4 py-2.5">Kích hoạt</th>
                   <th className="px-4 py-2.5 text-right">Thao tác</th>
                 </tr>
