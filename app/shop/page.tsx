@@ -681,7 +681,7 @@ function ShopContent() {
       )}
 
       {/* MAIN CONTENT CANVAS (1200px Max) */}
-      <main className="flex-grow w-full max-w-[1280px] mx-auto px-5 md:px-12 py-6">
+      <main className="flex-grow w-full max-w-[1280px] mx-auto px-5 md:px-12 pt-4 pb-8">
         {/* STORIES & DROPS RAIL */}
         <StoryBar
           groups={storyGroups}
@@ -708,32 +708,18 @@ function ShopContent() {
           </div>
         )}
 
-        {/* EDITORIAL PAGE HEADER + INLINE ESCROW PROVENANCE */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 pt-1 border-b border-[#231a11]/[0.07]">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="font-display-lg text-3xl sm:text-[42px] text-[#231a11] tracking-[-0.025em] leading-[1.08] font-bold">
-                Đồ 2hand mới đăng
-              </h1>
-              <span className="tabular-nums text-xs font-semibold text-[#88726c]">
-                {filteredItems.length} món tuyển chọn
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#55433d]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4b25]">
-                <span className="material-symbols-outlined text-[15px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  verified_user
-                </span>
-                100% Escrow bảo đảm
-              </span>
-              <span className="text-[#dbc1b9]">·</span>
-              <span>Kiểm định mô tả thật</span>
-              <span className="text-[#dbc1b9]">·</span>
-              <span>Mỗi món chỉ có một chiếc</span>
-            </div>
+        {/* PAGE HEADER */}
+        <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 pt-0.5 border-b border-[#231a11]/[0.07]">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h1 className="font-[family-name:var(--font-manrope)] text-xl sm:text-2xl text-[#231a11] tracking-tight font-bold">
+              Đồ 2hand mới đăng
+            </h1>
+            <span className="tabular-nums text-xs font-medium text-[#88726c]">
+              {filteredItems.length} món
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Feed vs Grid View Toggle */}
             <div className="inline-flex items-center rounded-full bg-[#f8e5d6]/80 border border-[#231a11]/[0.08] p-0.5">
               <button
@@ -743,7 +729,7 @@ function ShopContent() {
                   ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
                   : "text-[#55433d] hover:text-[#231a11]"
                   }`}
-                title="Xem dạng feed dọc giống Instagram"
+                title="Xem dạng feed dọc"
               >
                 <span className="material-symbols-outlined text-[15px]">view_agenda</span>
                 <span>Feed dọc</span>
@@ -774,36 +760,28 @@ function ShopContent() {
 
             <Link
               href="/auctions"
-              className="px-4 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[15px]">gavel</span>
               <span>Live Auctions</span>
-              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
             </Link>
 
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="sort-select"
-                className="font-label-sm text-[11px] text-[#88726c] tracking-wider uppercase font-semibold"
+            <div className="relative">
+              <select
+                id="sort-select"
+                aria-label="Sắp xếp"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-8 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
               >
-                Sắp xếp
-              </label>
-              <div className="relative">
-                <select
-                  id="sort-select"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-9 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
-                >
-                  <option value="newest">Mới đăng</option>
-                  <option value="low-to-high">Giá: thấp đến cao</option>
-                  <option value="high-to-low">Giá: cao đến thấp</option>
-                  <option value="ending-soon">Sắp kết thúc</option>
-                </select>
-                <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
-                  expand_more
-                </span>
-              </div>
+                <option value="newest">Mới đăng</option>
+                <option value="low-to-high">Giá: thấp đến cao</option>
+                <option value="high-to-low">Giá: cao đến thấp</option>
+                <option value="ending-soon">Sắp kết thúc</option>
+              </select>
+              <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
+                expand_more
+              </span>
             </div>
           </div>
         </section>
@@ -1149,12 +1127,12 @@ function ShopContent() {
                     Đồ si tuyển mỗi tuần
                   </div>
 
-                  <h2 className="font-display-lg text-2xl sm:text-4xl text-white tracking-tight leading-tight font-bold">
+                  <h2 className="font-[family-name:var(--font-manrope)] text-2xl sm:text-3xl text-white tracking-tight leading-tight font-bold">
                     Áo khoác, quần jean và giày 2hand giá từ 100K
                   </h2>
 
-                  <p className="font-body-md text-[#ffeee1]/90 text-sm sm:text-base leading-relaxed max-w-md">
-                    Mỗi món chỉ có một chiếc, mô tả rõ tình trạng thật. Tiền được sàn giữ đến khi bạn nhận hàng.
+                  <p className="font-body-md text-[#ffeee1]/90 text-sm leading-relaxed max-w-md">
+                    Đồ 2hand chọn lọc, giữ hàng 1 giờ và thanh toán an toàn.
                   </p>
 
                   <div className="pt-2 flex items-center gap-4 flex-wrap">
