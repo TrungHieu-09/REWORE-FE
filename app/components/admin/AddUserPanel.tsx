@@ -23,10 +23,12 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
     shopName: "",
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [autofillUnlocked, setAutofillUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
+  const unlockAutofill = () => setAutofillUnlocked(true);
   const update = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -65,17 +67,38 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
   return (
     <form
       onSubmit={handleSubmit}
+      autoComplete="off"
       className="admin-panel grid grid-cols-1 gap-4 md:grid-cols-2"
       style={{ padding: 20, marginBottom: 16 }}
     >
       <label className="text-sm">
         Email *
-        <input className={inputClass} type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} />
+        <input
+          className={inputClass}
+          type="email"
+          name="new-member-email"
+          autoComplete="off"
+          readOnly={!autofillUnlocked}
+          onFocus={unlockAutofill}
+          onMouseDown={unlockAutofill}
+          placeholder="vd: member@example.com"
+          required
+          value={form.email}
+          onChange={(e) => update("email", e.target.value)}
+        />
         {fe("email")}
       </label>
       <label className="text-sm">
         Họ tên *
-        <input className={inputClass} required minLength={2} value={form.name} onChange={(e) => update("name", e.target.value)} />
+        <input
+          className={inputClass}
+          name="new-member-name"
+          autoComplete="off"
+          required
+          minLength={2}
+          value={form.name}
+          onChange={(e) => update("name", e.target.value)}
+        />
         {fe("name")}
       </label>
       <label className="text-sm">
@@ -84,6 +107,7 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
           <button
             type="button"
             onClick={() => {
+              unlockAutofill();
               update("password", generateReadablePassword());
               setShowPassword(true);
             }}
@@ -96,6 +120,11 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
           <input
             className={`${inputClass} pr-10`}
             type={showPassword ? "text" : "password"}
+            name="new-member-password"
+            autoComplete="new-password"
+            readOnly={!autofillUnlocked}
+            onFocus={unlockAutofill}
+            onMouseDown={unlockAutofill}
             required
             minLength={8}
             value={form.password}

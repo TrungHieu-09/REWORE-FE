@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminImage } from "../../components/admin/AdminImage";
 import { AdminShell } from "../../components/admin/AdminShell";
 import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates";
@@ -75,6 +75,7 @@ export default function AdminUsersPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [repDelta, setRepDelta] = useState("");
   const [repReason, setRepReason] = useState("");
+  const [editActionsOpen, setEditActionsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [edit, setEdit] = useState({ name: "", email: "", phone: "", address: "", password: "" });
   const { pendingSellers, openReports } = useAdminBadges();
@@ -160,27 +161,53 @@ export default function AdminUsersPage() {
     }
   };
 
+  const openUserDrawer = useCallback((user: User, expandEditActions = false) => {
+    setSelected(user);
+    setBanOpen(false);
+    setBanReason("");
+    setDrawerMessage("");
+    setEditOpen(false);
+    setEditActionsOpen(expandEditActions);
+  }, []);
+
   const openEdit = () => {
     if (!selected) return;
     setEdit({ name: selected.name, email: selected.email, phone: selected.phone ?? "", address: selected.address ?? "", password: "" });
+    setEditActionsOpen(true);
     setEditOpen(true);
     setDrawerMessage("");
   };
 
   const saveEdit = async () => {
     if (!selected) return;
+    const trimmedName = edit.name.trim();
+    const trimmedEmail = edit.email.trim();
+    if (trimmedName.length < 2) {
+      setDrawerMessage("Họ tên phải có ít nhất 2 ký tự.");
+      return;
+    }
+    if (!trimmedEmail) {
+      setDrawerMessage("Email không được để trống.");
+      return;
+    }
+    if (edit.password && edit.password.length < 6) {
+      setDrawerMessage("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+
     setBusyId(selected.id);
     setDrawerMessage("");
     try {
       const res = await adminApi.updateUser(selected.id, {
-        name: edit.name.trim(),
-        email: edit.email.trim(),
+        name: trimmedName,
+        email: trimmedEmail,
         phone: edit.phone.trim(),
         address: edit.address.trim(),
         ...(edit.password ? { password: edit.password } : {}),
       });
       updateUser({ ...selected, ...res.data });
       setEditOpen(false);
+      setEditActionsOpen(false);
       setToast("Đã cập nhật thông tin người dùng.");
     } catch (err) {
       setDrawerMessage(err instanceof Error ? err.message : "Không thể cập nhật.");
@@ -296,8 +323,24 @@ export default function AdminUsersPage() {
         ),
       },
       { key: "created", header: "Ngày tạo", render: (user) => formatShortDate(user.createdAt) },
+      {
+        key: "actions",
+        header: "Thao tác",
+        render: (user) => (
+          <PillButton
+            tone="accent"
+            onClick={(e) => {
+              e.stopPropagation();
+              openUserDrawer(user, true);
+            }}
+          >
+            <span className="material-symbols-outlined text-[16px]">edit</span>
+            Chỉnh sửa
+          </PillButton>
+        ),
+      },
     ],
-    []
+    [openUserDrawer]
   );
 
   return (
@@ -372,13 +415,7 @@ export default function AdminUsersPage() {
         <DataTable
           rows={filteredUsers}
           columns={columns}
-          onRowClick={(user) => {
-            setSelected(user);
-            setBanOpen(false);
-            setBanReason("");
-            setDrawerMessage("");
-            setEditOpen(false);
-          }}
+          onRowClick={(user) => openUserDrawer(user, false)}
           empty={<EmptyState icon="group" title="Không có người dùng" desc="Không có user nào khớp bộ lọc hiện tại." />}
         />
       )}
@@ -484,17 +521,46 @@ export default function AdminUsersPage() {
                   <input className="admin-input" type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} placeholder="Email" />
                   <input className="admin-input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} placeholder="Số điện thoại" />
                   <input className="admin-input" value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} placeholder="Địa chỉ" />
-                  <input className="admin-input" type="password" value={edit.password} onChange={(e) => setEdit({ ...edit, password: e.target.value })} placeholder="Mật khẩu mới (bỏ trống nếu không đổi)" />
-                  <div className="flex gap-2">
+                  <input
+                    className="admin-input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={edit.password}
+                    onChange={(e) => setEdit({ ...edit, password: e.target.value })}
+                    placeholder="Mật khẩu mới (bỏ trống nếu không đổi)"
+                  />
+                  <div className="flex flex-wrap gap-2">
                     <PillButton tone="green" disabled={busyId === selected.id} onClick={saveEdit}>Lưu</PillButton>
-                    <PillButton tone="red" onClick={() => setEditOpen(false)}>Huỷ</PillButton>
+                    <PillButton tone="muted" onClick={() => setEditOpen(false)}>Huỷ</PillButton>
                   </div>
+                </div>
+              ) : editActionsOpen ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <PillButton tone="green" disabled={busyId === selected.id} onClick={openEdit}>
+                    <span className="material-symbols-outlined text-[16px]">edit</span>
+                    Sửa thông tin
+                  </PillButton>
+                  {selected.role !== "ADMIN" && (
+                    <PillButton tone="red" disabled={busyId === selected.id} onClick={deleteSelected}>
+                      <span className="material-symbols-outlined text-[16px]">delete</span>
+                      Xoá
+                    </PillButton>
+                  )}
+                  <PillButton tone="muted" onClick={() => setEditActionsOpen(false)}>
+                    Đóng
+                  </PillButton>
                 </div>
               ) : (
                 <div className="mt-2">
-                  <PillButton tone="green" onClick={openEdit}>
+                  <PillButton
+                    tone="green"
+                    onClick={() => {
+                      setEditActionsOpen(true);
+                      setDrawerMessage("");
+                    }}
+                  >
                     <span className="material-symbols-outlined text-[16px]">edit</span>
-                    Chỉnh sửa thông tin
+                    Chỉnh sửa
                   </PillButton>
                 </div>
               )}
@@ -574,13 +640,6 @@ export default function AdminUsersPage() {
                   </div>
                 )}
               </div>
-            )}
-
-            {selected.role !== "ADMIN" && (
-              <PillButton tone="red" disabled={busyId === selected.id} onClick={deleteSelected}>
-                <span className="material-symbols-outlined text-[16px]">delete</span>
-                Xoá tài khoản
-              </PillButton>
             )}
           </div>
         )}
