@@ -61,10 +61,13 @@ export default function SellerPlanCard() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const paymentSectionRef = useRef<HTMLDivElement | null>(null);
   const syncedPendingDurationRef = useRef(false);
+  const createSeqRef = useRef(0);
 
   const loadSubscription = useCallback(async () => {
+    const seq = createSeqRef.current;
     try {
       const res = await sellerSubscriptionApi.get();
+      if (seq !== createSeqRef.current) return null;
       setSub(res.data);
       setHistory(res.history || []);
       if (res.data.pendingRequest && res.data.pendingPaymentInstruction) {
@@ -122,25 +125,39 @@ export default function SellerPlanCard() {
     }
   };
 
-  const handleCreateQr = async (monthsToOrder = selectedMonths) => {
+  const handleCreateQr = async (monthsToOrder = selectedMonths, shouldScroll = true) => {
+    const seq = ++createSeqRef.current;
     setBusy(true);
     setFeedback(null);
     setReportedConversationId(null);
     try {
       const res = await sellerSubscriptionApi.createRequest(monthsToOrder);
+      if (seq !== createSeqRef.current) return;
       setActiveRequestId(res.data.id);
       setPaymentInstruction(res.paymentInstruction);
       await loadSubscription();
-      window.setTimeout(() => {
-        paymentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }, 60);
+      if (shouldScroll) {
+        window.setTimeout(() => {
+          paymentSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 60);
+      }
     } catch (err) {
+      if (seq !== createSeqRef.current) return;
       setFeedback({
         type: "err",
         text: err instanceof ApiError ? err.message : "Không thể tạo mã QR thanh toán.",
       });
     } finally {
-      setBusy(false);
+      if (seq === createSeqRef.current) {
+        setBusy(false);
+      }
+    }
+  };
+
+  const handleSelectDuration = (months: number) => {
+    setSelectedMonths(months);
+    if (paymentInstruction && months !== sub?.pendingRequest?.durationMonths) {
+      void handleCreateQr(months, false);
     }
   };
 
@@ -440,7 +457,7 @@ export default function SellerPlanCard() {
                       <button
                         key={opt.months}
                         type="button"
-                        onClick={() => setSelectedMonths(opt.months)}
+                        onClick={() => handleSelectDuration(opt.months)}
                         className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors ${
                           isSelected
                             ? "bg-[#c85a32]/20"
@@ -517,10 +534,16 @@ export default function SellerPlanCard() {
                 <span className="text-xs font-bold text-[#231a11] uppercase tracking-wider">
                   Quét mã VietQR để chuyển khoản cho REWORE
                 </span>
-                {pendingAlreadyReported && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#e6efd2] text-[#3d4a22]">
-                    ĐÃ BÁO CÁO ADMIN
+                {busy ? (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#feeadc] text-[#974226]">
+                    ĐANG CẬP NHẬT MÃ QR...
                   </span>
+                ) : (
+                  pendingAlreadyReported && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#e6efd2] text-[#3d4a22]">
+                      ĐÃ BÁO CÁO ADMIN
+                    </span>
+                  )
                 )}
               </div>
               {pendingRequest && (
