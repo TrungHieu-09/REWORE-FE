@@ -1,23 +1,57 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
+import { conversationsApi } from "@/app/lib/api";
+import { useSellerSync } from "@/app/lib/seller-sync";
 import { SidebarNav } from "./SidebarNav";
 
 export function AdminShell({
   children,
   pendingSellers = 0,
   openReports = 0,
+  unreadMessages,
 }: {
   children: ReactNode;
   pendingSellers?: number;
   openReports?: number;
+  unreadMessages?: number;
 }) {
   const router = useRouter();
   const { isLoggedIn, isLoading, logout, user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
+  const [liveUnreadMessages, setLiveUnreadMessages] = useState(0);
+
+  useEffect(() => {
+    if (!isLoggedIn || !isAdmin || unreadMessages !== undefined) return;
+    let cancelled = false;
+
+    const refresh = () => {
+      conversationsApi
+        .unreadCount()
+        .then((res) => {
+          if (!cancelled) setLiveUnreadMessages(res.data.unread);
+        })
+        .catch(() => undefined);
+    };
+
+    refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isAdmin, isLoggedIn, unreadMessages]);
+
+  useSellerSync(() => {
+    if (!isLoggedIn || !isAdmin || unreadMessages !== undefined) return;
+    conversationsApi
+      .unreadCount()
+      .then((res) => setLiveUnreadMessages(res.data.unread))
+      .catch(() => undefined);
+  }, isLoggedIn && isAdmin && unreadMessages === undefined);
 
   useEffect(() => {
     if (isLoading) return;
@@ -65,7 +99,11 @@ export function AdminShell({
       </nav>
 
       <div className="admin-layout">
-        <SidebarNav pendingSellers={pendingSellers} openReports={openReports} />
+        <SidebarNav
+          pendingSellers={pendingSellers}
+          openReports={openReports}
+          unreadMessages={unreadMessages ?? liveUnreadMessages}
+        />
         <main className="admin-main">{children}</main>
       </div>
     </div>

@@ -60,7 +60,7 @@ export default function AdminSellersPage() {
       await adminApi.approveSubscriptionRequest(reqItem.id);
       setMessage({
         type: "ok",
-        text: `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"}.`,
+        text: `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`,
       });
       notifySellerDataChanged();
       await load();

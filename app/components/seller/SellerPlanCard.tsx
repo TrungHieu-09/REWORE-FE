@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useAuth } from "../../context/AuthContext";
 import {
   ApiError,
@@ -53,6 +54,8 @@ export default function SellerPlanCard() {
     accountName: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reportedConversationId, setReportedConversationId] = useState<string | null>(null);
   const [reportNote, setReportNote] = useState("");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -122,6 +125,7 @@ export default function SellerPlanCard() {
   const handleCreateQr = async (monthsToOrder = selectedMonths) => {
     setBusy(true);
     setFeedback(null);
+    setReportedConversationId(null);
     try {
       const res = await sellerSubscriptionApi.createRequest(monthsToOrder);
       setActiveRequestId(res.data.id);
@@ -141,14 +145,17 @@ export default function SellerPlanCard() {
   };
 
   const handleReportPayment = async () => {
-    if (!activeRequestId) return;
-    setBusy(true);
+    if (!activeRequestId || reporting) return;
+    setReporting(true);
     setFeedback(null);
     try {
       const res = await sellerSubscriptionApi.reportPayment(
         activeRequestId,
         reportNote.trim() || undefined
       );
+      if (res.conversationId) {
+        setReportedConversationId(res.conversationId);
+      }
       setFeedback({
         type: "ok",
         text: res.message,
@@ -162,32 +169,7 @@ export default function SellerPlanCard() {
         text: err instanceof ApiError ? err.message : "Không thể gửi báo cáo cho Admin.",
       });
     } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerifyPayment = async () => {
-    if (!activeRequestId) return;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await sellerSubscriptionApi.verifyPayment(activeRequestId);
-      const activated = Boolean(res.verified || res.alreadyActivated || res.activated);
-      setFeedback({ type: activated ? "ok" : "err", text: res.message });
-      if (activated) {
-        setPaymentInstruction(null);
-        setActiveRequestId(null);
-        await refreshMe();
-        notifySellerDataChanged();
-      }
-      await loadSubscription();
-    } catch (err) {
-      setFeedback({
-        type: "err",
-        text: err instanceof ApiError ? err.message : "Chưa xác nhận được giao dịch tự động.",
-      });
-    } finally {
-      setBusy(false);
+      setReporting(false);
     }
   };
 
@@ -251,7 +233,7 @@ export default function SellerPlanCard() {
     },
     { icon: "workspace_premium", text: "Gắn huy hiệu SELLER PRO trên Shop, bài Feed & Tin nhắn" },
     { icon: "qr_code_2", text: "Thanh toán VietQR minh bạch vào tài khoản của sàn" },
-    { icon: "bolt", text: "Chuyển khoản xong, gói tự kích hoạt ngay khi sàn nhận được tiền" },
+    { icon: "bolt", text: "Báo cáo chuyển khoản xong, Admin kiểm tra và thông báo kích hoạt ngay qua Tin nhắn" },
     { icon: "verified_user", text: "Chủ động hủy hoặc gia hạn gói bất kỳ lúc nào" },
   ];
 
@@ -516,8 +498,8 @@ export default function SellerPlanCard() {
             </div>
 
             <p className="text-[11px] text-[#b4a092] pt-4 border-t border-white/10 leading-relaxed">
-              Sau khi tạo mã VietQR và chuyển khoản, gói{" "}
-              <strong className="text-white">tự kích hoạt</strong> ngay khi sàn nhận được tiền. Nếu chưa thấy, bấm nút kiểm tra thanh toán.
+              Sau khi tạo mã VietQR và chuyển khoản, hãy nhấn{" "}
+              <strong className="text-white">Báo cáo đã chuyển khoản cho Admin</strong> để Admin kiểm tra, kích hoạt và phản hồi qua Tin nhắn.
             </p>
           </div>
         </div>
@@ -535,9 +517,11 @@ export default function SellerPlanCard() {
                 <span className="text-xs font-bold text-[#231a11] uppercase tracking-wider">
                   Quét mã VietQR để chuyển khoản cho REWORE
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#feeadc] text-[#974226]">
-                  CHỜ NHẬN TIỀN · TỰ KÍCH HOẠT
-                </span>
+                {pendingAlreadyReported && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#e6efd2] text-[#3d4a22]">
+                    ĐÃ BÁO CÁO ADMIN
+                  </span>
+                )}
               </div>
               {pendingRequest && (
                 <p className="text-xs text-[#655d52]">
@@ -619,27 +603,63 @@ export default function SellerPlanCard() {
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleReportPayment}
-              className="flex-1 py-3 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60 transition-colors"
-            >
-              {busy
-                ? "Đang gửi báo cáo cho Admin..."
-                : pendingAlreadyReported
-                ? "Cập nhật báo cáo chuyển khoản cho Admin"
-                : "Báo cáo đã chuyển khoản cho Admin"}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleVerifyPayment}
-              className="sm:w-auto px-4 py-3 rounded-xl bg-[#556138] hover:bg-[#3f4b25] text-white text-xs font-bold disabled:opacity-60 transition-colors"
-            >
-              Kiểm tra kích hoạt tự động
-            </button>
+          <div className="flex flex-col gap-2.5">
+            {pendingAlreadyReported ? (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={reporting || busy || !reportNote.trim()}
+                  onClick={handleReportPayment}
+                  className={`flex-1 py-3 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors ${
+                    reporting
+                      ? "bg-[#556138]/80 text-white"
+                      : reportNote.trim()
+                      ? "bg-[#974226] hover:bg-[#b65a3c] text-white"
+                      : "bg-[#e6efd2] text-[#3d4a22] border border-[#3d4a22]/20 cursor-default"
+                  }`}
+                >
+                  <span
+                    className={`material-symbols-outlined text-[18px] ${
+                      reporting ? "animate-spin" : ""
+                    }`}
+                  >
+                    {reporting ? "progress_activity" : reportNote.trim() ? "send" : "check_circle"}
+                  </span>
+                  <span>
+                    {reporting
+                      ? "Đang báo cáo cho Admin..."
+                      : reportNote.trim()
+                      ? "Gửi cập nhật ghi chú cho Admin"
+                      : "Đã báo cáo"}
+                  </span>
+                </button>
+                <Link
+                  href={reportedConversationId ? `/seller/messages?c=${reportedConversationId}` : "/seller/messages"}
+                  className="sm:w-auto px-4 py-3 rounded-xl border border-[#dbc1b9] bg-[#fff8f5] hover:bg-[#feeadc]/60 text-[#974226] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">chat</span>
+                  <span>Xem tin nhắn với Admin</span>
+                </Link>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={reporting || busy}
+                onClick={handleReportPayment}
+                className="w-full py-3 rounded-xl bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-70 transition-colors"
+              >
+                <span
+                  className={`material-symbols-outlined text-[18px] ${
+                    reporting ? "animate-spin" : ""
+                  }`}
+                >
+                  {reporting ? "progress_activity" : "campaign"}
+                </span>
+                <span>
+                  {reporting ? "Đang gửi báo cáo..." : "Báo cáo đã chuyển khoản cho Admin"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}

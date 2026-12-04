@@ -365,7 +365,7 @@ export type ProductHoldItem = {
   } | null;
 };
 
-export type ChatPartner = { id: string; name: string; avatar: string | null };
+export type ChatPartner = { id: string; name: string; avatar: string | null; role?: string };
 
 export type ConversationSummary = {
   id: string;
@@ -1262,6 +1262,7 @@ export const sellerSubscriptionApi = {
       alreadyActivated?: boolean;
       message: string;
       data?: SellerSubscriptionHistoryRow;
+      conversationId?: string | null;
     }>(`/api/seller/subscription-requests/${id}/report-payment`, {
       method: "POST",
       auth: true,
