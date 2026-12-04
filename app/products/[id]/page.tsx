@@ -122,6 +122,16 @@ export default function ProductDetailPage() {
 
   useSellerSync(reloadProduct, Boolean(productId));
 
+  useEffect(() => {
+    if (!productId) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void reloadProduct();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [productId, reloadProduct]);
+
   const images = useMemo(() => {
     if (!product?.images?.length) return [];
     return product.images.map((img) => apiAssetUrl(img));
@@ -131,6 +141,10 @@ export default function ProductDetailPage() {
   const sellerName = product ? sellerDisplayName(product.seller) : "REWORE Seller";
   const isOwn = Boolean(product && user?.id === product.sellerId);
   const holdSecondsLeft = product?.hold ? Math.max(0, Math.floor((new Date(product.hold.expiresAt).getTime() - nowMs) / 1000)) : 0;
+  const holdMmSs =
+    holdSecondsLeft > 0
+      ? `${String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:${String(holdSecondsLeft % 60).padStart(2, "0")}`
+      : "";
   const heldByMe = Boolean(product?.hold?.heldByMe && holdSecondsLeft > 0);
   const heldByOther = Boolean(
     (product?.availabilityStatus === "held" && !heldByMe) ||
@@ -212,10 +226,19 @@ export default function ProductDetailPage() {
     setMessage("");
     try {
       const res = await holdsApi.create(product.id);
-      setMessage(`${res.message}. Đang chuyển tới Đơn mua của tôi...`);
+      setMessage(`${res.message}. Đang chuyển sang trang nhắn tin với chủ shop...`);
+      await reloadProduct();
       notifySellerDataChanged();
-      router.push("/profile#orders");
-      return;
+      try {
+        const convRes = await conversationsApi.start({
+          sellerId: product.sellerId,
+          productId: product.id,
+        });
+        router.push(`/messages?c=${encodeURIComponent(convRes.data.id)}`);
+        return;
+      } catch {
+        // Giữ hàng đã thành công; nếu chưa mở được chat thì giữ lại trạng thái đã giữ trên trang.
+      }
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể giữ hàng.");
       await reloadProduct();
@@ -519,7 +542,7 @@ export default function ProductDetailPage() {
                           }
                           onClick={() => {
                             if (heldByMe) {
-                              router.push(`/checkout?productId=${encodeURIComponent(product.id)}`);
+                              void startChat();
                             } else if (canHold) {
                               void holdProduct();
                             }
@@ -534,10 +557,10 @@ export default function ProductDetailPage() {
                             {heldByOther
                               ? "lock_clock"
                               : heldByMe
-                              ? "shopping_cart_checkout"
+                              ? "chat"
                               : "timer"}
                           </span>
-                          <span>
+                          <span className="tabular-nums">
                             {isOwn
                               ? "Sản phẩm của bạn"
                               : holdBusy
@@ -545,7 +568,9 @@ export default function ProductDetailPage() {
                               : heldByMe
                               ? "Mua ngay"
                               : heldByOther
-                              ? "Đang có người giữ"
+                              ? holdMmSs
+                                ? `Đang có người giữ · ${holdMmSs}`
+                                : "Đang có người giữ"
                               : canHold
                               ? "Giữ hàng"
                               : "Đã bán hết"}
@@ -568,9 +593,9 @@ export default function ProductDetailPage() {
                             <button
                               disabled={holdBusy}
                               onClick={releaseHold}
-                              className="flex-1 py-2.5 border border-[#dbc1b9] text-[#55433d] rounded-full font-label-md text-xs font-semibold hover:bg-[#feeadc] transition-all disabled:opacity-50"
+                              className="flex-1 py-2.5 border border-[#dbc1b9] text-[#55433d] rounded-full font-label-md text-xs font-semibold tabular-nums hover:bg-[#feeadc] transition-all disabled:opacity-50"
                             >
-                              Huỷ giữ
+                              {holdMmSs ? `Huỷ giữ · ${holdMmSs}` : "Huỷ giữ"}
                             </button>
                           )}
                           <button

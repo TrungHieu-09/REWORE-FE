@@ -300,6 +300,15 @@ function ShopContent() {
 
   useSellerSync(loadCatalog, true);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadCatalog();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [loadCatalog]);
+
   const hasHeldItems = useMemo(() => items.some((it) => Boolean(it.hold?.expiresAt)), [items]);
   useEffect(() => {
     if (!hasHeldItems) return;
@@ -441,10 +450,10 @@ function ShopContent() {
           prev.map((x) =>
             x.id === item.id
               ? {
-                  ...x,
-                  badge: "held",
-                  hold: { expiresAt: res.data.expiresAt, heldByMe: true },
-                }
+                ...x,
+                badge: "held",
+                hold: { expiresAt: res.data.expiresAt, heldByMe: true },
+              }
               : x
           )
         );
@@ -461,15 +470,15 @@ function ShopContent() {
             prev.map((x) =>
               x.id === item.id
                 ? {
-                    ...x,
-                    badge:
-                      refreshed.data.availabilityStatus === "held"
-                        ? "held"
-                        : refreshed.data.status === "SOLD"
+                  ...x,
+                  badge:
+                    refreshed.data.availabilityStatus === "held"
+                      ? "held"
+                      : refreshed.data.status === "SOLD"
                         ? "sold"
                         : "available",
-                    hold: refreshed.data.hold ?? null,
-                  }
+                  hold: refreshed.data.hold ?? null,
+                }
                 : x
             )
           );
@@ -1109,6 +1118,10 @@ function ShopContent() {
                   item={item}
                   onToggleWishlist={() => toggleWishlist(item)}
                   onAddToCart={() => handleAddToCart(item)}
+                  onHoldToggle={() => void handleHoldToggle(item)}
+                  holdBusy={Boolean(item.apiId && holdBusyId === item.apiId)}
+                  onChatSeller={() => void handleChatSeller(item)}
+                  nowMs={nowMs}
                   inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
                   cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
                   isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
@@ -1174,6 +1187,10 @@ function ShopContent() {
                     item={item}
                     onToggleWishlist={() => toggleWishlist(item)}
                     onAddToCart={() => handleAddToCart(item)}
+                    onHoldToggle={() => void handleHoldToggle(item)}
+                    holdBusy={Boolean(item.apiId && holdBusyId === item.apiId)}
+                    onChatSeller={() => void handleChatSeller(item)}
+                    nowMs={nowMs}
                     inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
                     cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
                     isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
@@ -1276,6 +1293,10 @@ function ProductCard({
   item,
   onToggleWishlist,
   onAddToCart,
+  onHoldToggle,
+  holdBusy = false,
+  onChatSeller,
+  nowMs,
   inCart,
   cartBusy,
   isOwnPost = false,
@@ -1284,6 +1305,10 @@ function ProductCard({
   item: ShopItem;
   onToggleWishlist: () => void;
   onAddToCart: () => void;
+  onHoldToggle?: () => void;
+  holdBusy?: boolean;
+  onChatSeller?: () => void;
+  nowMs?: number;
   inCart: boolean;
   cartBusy: boolean;
   isOwnPost?: boolean;
@@ -1294,6 +1319,14 @@ function ProductCard({
   const isHeld = item.badge === "held";
   const isAuction = item.badge === "auction";
   const isUpcoming = item.badge === "upcoming";
+  const holdSecondsLeft =
+    isHeld && item.hold?.expiresAt && nowMs !== undefined
+      ? Math.max(0, Math.floor((new Date(item.hold.expiresAt).getTime() - nowMs) / 1000))
+      : 0;
+  const holdMmSs =
+    holdSecondsLeft > 0
+      ? `${String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:${String(holdSecondsLeft % 60).padStart(2, "0")}`
+      : "";
 
   const productUrl = item.apiId ? `/products/${item.apiId}` : `/products/${item.id}`;
 
@@ -1324,8 +1357,8 @@ function ProductCard({
 
         {/* Minimal Top-Left Status Badges */}
         {isHeld && (
-          <div className="absolute top-3 left-3 bg-[#b65a3c]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
-            {item.badgeLabel || "ĐANG GIỮ"}
+          <div className="tabular-nums absolute top-3 left-3 bg-[#b65a3c]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
+            {holdMmSs ? `Đang giữ · ${holdMmSs}` : item.badgeLabel || "ĐANG GIỮ"}
           </div>
         )}
         {isAuction && (
@@ -1423,13 +1456,36 @@ function ProductCard({
               <span>{item.isWishlist ? "Đã đặt nhắc · Đã lưu" : "Nhắc nhở mở bán"}</span>
             </button>
           ) : isHeld ? (
-            <button
-              disabled
-              className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">lock_clock</span>
-              <span>Đang được giữ 1h</span>
-            </button>
+            item.hold?.heldByMe ? (
+              <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                {onHoldToggle && (
+                  <button
+                    type="button"
+                    disabled={holdBusy}
+                    onClick={onHoldToggle}
+                    className="flex-1 py-2.5 bg-white/95 text-[#55433d] border border-[#dbc1b9] rounded-full text-[11px] font-semibold tabular-nums shadow-md hover:bg-[#feeadc] disabled:opacity-60"
+                  >
+                    {holdBusy ? "Đang xử lý..." : holdMmSs ? `Huỷ giữ · ${holdMmSs}` : "Huỷ giữ"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => (onChatSeller ? onChatSeller() : router.push(productUrl))}
+                  className="flex-1 py-2.5 bg-[#974226] text-white rounded-full text-[11px] font-semibold shadow-md hover:bg-[#7a3320]"
+                >
+                  Mua ngay
+                </button>
+              </div>
+            ) : (
+              <button
+                disabled
+                onClick={(e) => e.stopPropagation()}
+                className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold tabular-nums shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[16px]">lock_clock</span>
+                <span>{holdMmSs ? `Đang có người giữ · ${holdMmSs}` : "Đang có người giữ"}</span>
+              </button>
+            )
           ) : (
             <button
               disabled={cartBusy}

@@ -141,7 +141,7 @@ export default function CartPage() {
             <div className="lg:col-span-2 space-y-4">
               {items.map((item) => {
                 const product = item.product;
-                const isItemAvailable = item.isAvailable && product.availabilityStatus === "available";
+                const isItemAvailable = item.isAvailable;
 
                 return (
                   <div
@@ -200,7 +200,7 @@ export default function CartPage() {
                         </Link>
                       ) : (
                         <span className="text-xs font-bold text-[#ba1a1a] bg-[#ffdad6] px-3 py-1 rounded-full">
-                          Sold / Unavailable
+                          {item.unavailableReason === "held" ? "Đang có người giữ" : "Đã bán / Không khả dụng"}
                         </span>
                       )}
                     </div>
