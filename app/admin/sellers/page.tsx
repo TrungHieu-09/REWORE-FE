@@ -20,9 +20,9 @@ export default function AdminSellersPage() {
   const [pendingSubs, setPendingSubs] = useState<AdminSubscriptionRequest[]>([]);
   const [activatedSubs, setActivatedSubs] = useState<AdminSubscriptionRequest[]>([]);
   const [busyId, setBusyId] = useState("");
+  const [busySubId, setBusySubId] = useState("");
   const [nowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
-  const [busySubId, setBusySubId] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [resetTarget, setResetTarget] = useState<{ userId: string; email: string } | null>(null);
   const [editing, setEditing] = useState<SellerApplication | null>(null);

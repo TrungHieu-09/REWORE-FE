@@ -25,14 +25,6 @@ export default function SellerAuctionsPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [busyId, setBusyId] = useState("");
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  // Cập nhật mốc thời gian mỗi 30 giây để nút "đóng phiên" hiện đúng lúc.
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const replaceAuction = (updated: Auction) =>
     setAuctions((items) =>
       items.map((item) => (item.id === updated.id ? { ...item, ...updated, product: updated.product ?? item.product } : item))
@@ -55,7 +47,11 @@ export default function SellerAuctionsPage() {
   };
 
   const closeAuction = async (auction: Auction) => {
-    if (!window.confirm("Chốt phiên đấu giá và tạo đơn cho người thắng?")) return;
+    const hasBid = (auction._count?.bids ?? 0) > 0 || auction.currentBid > auction.startPrice;
+    const text = hasBid
+      ? `Kết thúc phiên ở giá ${new Intl.NumberFormat("vi-VN").format(auction.currentBid)}₫? Người đang dẫn đầu sẽ thắng, tiền được chuyển vào ví của bạn.`
+      : "Chưa có ai ra giá. Kết thúc phiên ngay? Món sẽ trở lại cửa hàng.";
+    if (!window.confirm(text)) return;
     setBusyId(auction.id);
     setMessage("");
     try {
@@ -226,14 +222,14 @@ export default function SellerAuctionsPage() {
                                 <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
                                 Lên Story
                               </Link>
-                              {auction.status === "LIVE" && new Date(auction.endTime).getTime() <= nowMs && (
+                              {auction.status === "LIVE" && (
                                 <button
                                   type="button"
                                   disabled={busyId === auction.id}
                                   onClick={() => closeAuction(auction)}
                                   className="px-4 py-2 rounded-full bg-[#556138] text-white text-xs font-semibold hover:bg-[#6d7a4f] disabled:opacity-50"
                                 >
-                                  Chốt phiên &amp; tạo đơn
+                                  Kết thúc phiên
                                 </button>
                               )}
                               <button

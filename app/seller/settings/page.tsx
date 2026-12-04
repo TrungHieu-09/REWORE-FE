@@ -44,7 +44,7 @@ export default function SellerSettingsPage() {
       <div className="bg-white rounded-2xl border border-[#231a11]/[0.08] p-5 flex flex-wrap items-center justify-between gap-3 shadow-[0_8px_28px_rgba(35,26,17,0.04)]">
         <div>
           <p className="text-sm font-bold text-[#231a11]">Gói Seller Premium</p>
-          <p className="text-xs text-[#655d52]">Quản lý gói, chuyển khoản VietQR và báo cáo cho Admin duyệt tại mục Premium.</p>
+          <p className="text-xs text-[#655d52]">Quản lý gói, chuyển khoản VietQR, gói tự kích hoạt khi sàn nhận được tiền (mục Premium).</p>
         </div>
         <Link
           href="/seller/premium"

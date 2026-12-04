@@ -90,7 +90,7 @@ export default function SellerPlanCard() {
 
   useSellerSync(loadSubscription, true);
 
-  // Tự động kiểm tra khi VietQR đang mở để đồng bộ ngay nếu webhook hoặc Admin vừa kích hoạt gói Premium.
+  // Tự động kiểm tra khi VietQR đang mở để đồng bộ ngay nếu webhook (SePay) hoặc Admin vừa kích hoạt gói Premium.
   useEffect(() => {
     if (!activeRequestId || !paymentInstruction) return;
     const timer = window.setInterval(async () => {
@@ -171,10 +171,7 @@ export default function SellerPlanCard() {
     try {
       const res = await sellerSubscriptionApi.verifyPayment(activeRequestId);
       const activated = Boolean(res.verified || res.alreadyActivated || res.activated);
-      setFeedback({
-        type: activated ? "ok" : "err",
-        text: res.message,
-      });
+      setFeedback({ type: activated ? "ok" : "err", text: res.message });
       if (activated) {
         setPaymentInstruction(null);
         setActiveRequestId(null);
@@ -251,8 +248,8 @@ export default function SellerPlanCard() {
         : "Mở tối đa 4 phiên Đấu giá trực tiếp mỗi tháng",
     },
     { icon: "workspace_premium", text: "Gắn huy hiệu SELLER PRO trên Shop, bài Feed & Tin nhắn" },
-    { icon: "qr_code_2", text: "Thanh toán VietQR minh bạch trực tiếp tài khoản Admin" },
-    { icon: "admin_panel_settings", text: "Bấm Báo cáo chuyển khoản để Admin duyệt & kích hoạt" },
+    { icon: "qr_code_2", text: "Thanh toán VietQR minh bạch vào tài khoản của sàn" },
+    { icon: "bolt", text: "Chuyển khoản xong, gói tự kích hoạt ngay khi sàn nhận được tiền" },
     { icon: "verified_user", text: "Chủ động hủy hoặc gia hạn gói bất kỳ lúc nào" },
   ];
 
@@ -517,14 +514,14 @@ export default function SellerPlanCard() {
             </div>
 
             <p className="text-[11px] text-[#b4a092] pt-4 border-t border-white/10 leading-relaxed">
-              Sau khi tạo mã VietQR và chuyển khoản, bấm nút{" "}
-              <strong className="text-white">Báo cáo đã chuyển khoản cho Admin</strong> để Admin kiểm tra giao dịch và kích hoạt gói.
+              Sau khi tạo mã VietQR và chuyển khoản, gói{" "}
+              <strong className="text-white">tự kích hoạt</strong> ngay khi sàn nhận được tiền. Nếu chưa thấy, bấm nút kiểm tra thanh toán.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Active VietQR & Manual Admin Report Panel */}
+      {/* Active VietQR & Auto-activate Panel */}
       {paymentInstruction && (
         <div
           ref={paymentSectionRef}
@@ -534,23 +531,16 @@ export default function SellerPlanCard() {
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold text-[#231a11] uppercase tracking-wider">
-                  Quét mã VietQR để chuyển khoản cho Admin
+                  Quét mã VietQR để chuyển khoản cho REWORE
                 </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                    pendingAlreadyReported
-                      ? "bg-[#e6efd2] text-[#3d4a22]"
-                      : "bg-[#feeadc] text-[#974226]"
-                  }`}
-                >
-                  {pendingAlreadyReported ? "ĐÃ BÁO CÁO · CHỜ ADMIN DUYỆT" : "CHỜ BÁO CÁO CHUYỂN KHOẢN"}
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#feeadc] text-[#974226]">
+                  CHỜ NHẬN TIỀN · TỰ KÍCH HOẠT
                 </span>
               </div>
               {pendingRequest && (
                 <p className="text-xs text-[#655d52]">
                   Yêu cầu hiện tại: <strong className="text-[#231a11]">{pendingRequest.durationMonths} tháng</strong> ·{" "}
                   <strong className="text-[#974226]">{formatVnd(paymentInstruction.amount)}</strong>
-                  {pendingAlreadyReported && pendingRequest.note ? ` · Ghi chú: "${pendingRequest.note}"` : ""}
                 </p>
               )}
             </div>
@@ -571,7 +561,7 @@ export default function SellerPlanCard() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={paymentInstruction.qrUrl}
-              alt="VietQR Admin"
+              alt="VietQR REWORE"
               className="w-44 h-44 rounded-xl border border-[#dbc1b9]/40 bg-white shrink-0"
             />
             <div className="space-y-2 text-xs flex-1 min-w-0 w-full">

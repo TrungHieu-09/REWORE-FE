@@ -39,11 +39,28 @@ const formatVndInput = (value: string) => {
   return digits ? new Intl.NumberFormat("vi-VN").format(Number(digits)) : "";
 };
 const parseMoney = (value: string) => Number(digitsOnly(value));
-const toIso = (value: string) => new Date(value).toISOString();
+const DURATION_OPTIONS = [1, 2, 3];
+const HOUR_MS = 60 * 60 * 1000;
+const timeLabel = (ms: number) =>
+  new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date(ms));
 
 export default function NewSellerAuctionPage() {
   const { user, isLoading } = useAuth();
   const [form, setForm] = useState<AuctionForm>(emptyForm);
+  const [startMode, setStartMode] = useState<"now" | "later">("now");
+  const [durationHours, setDurationHours] = useState(2);
+  const [nowMs, setNowMs] = useState(0);
+
+  // Giờ hiện tại để xem trước thời điểm kết thúc (làm mới mỗi 30 giây).
+  useEffect(() => {
+    const tick = () => setNowMs(Date.now());
+    const first = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 30000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, []);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
@@ -109,15 +126,14 @@ export default function NewSellerAuctionPage() {
     const nextErrors: FieldErrors = {};
     const startPrice = parseMoney(form.startPrice);
     const minIncrement = parseMoney(form.minIncrement);
-    const startTime = form.startTime ? new Date(form.startTime).getTime() : 0;
-    const endTime = form.endTime ? new Date(form.endTime).getTime() : 0;
 
     if (!form.productId) nextErrors.productId = "Chọn sản phẩm để tạo đấu giá.";
     if (startPrice <= 0) nextErrors.startPrice = "Giá khởi điểm phải lớn hơn 0.";
     if (minIncrement <= 0) nextErrors.minIncrement = "Bước giá phải lớn hơn 0.";
-    if (!form.startTime) nextErrors.startTime = "Chọn thời gian bắt đầu.";
-    if (!form.endTime) nextErrors.endTime = "Chọn thời gian kết thúc.";
-    if (startTime && endTime && endTime <= startTime) nextErrors.endTime = "Thời gian kết thúc phải sau thời gian bắt đầu.";
+    if (startMode === "later") {
+      if (!form.startTime) nextErrors.startTime = "Chọn giờ bắt đầu.";
+      else if (new Date(form.startTime).getTime() < Date.now()) nextErrors.startTime = "Giờ bắt đầu phải ở tương lai.";
+    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -130,14 +146,17 @@ export default function NewSellerAuctionPage() {
 
     if (!validate()) return;
 
+    // Bắt đầu ngay: lùi vài giây để server coi là đang diễn ra.
+    const startMs = startMode === "now" ? Date.now() - 5000 : new Date(form.startTime).getTime();
+
     setSubmitting(true);
     try {
       await auctionsApi.create({
         productId: form.productId,
         startPrice: parseMoney(form.startPrice),
         minIncrement: parseMoney(form.minIncrement),
-        startTime: toIso(form.startTime),
-        endTime: toIso(form.endTime),
+        startTime: new Date(startMs).toISOString(),
+        endTime: new Date(startMs + durationHours * HOUR_MS).toISOString(),
       });
       setToast("Đã tạo phiên đấu giá.");
       notifySellerDataChanged();
@@ -251,16 +270,37 @@ export default function NewSellerAuctionPage() {
                   </label>
 
                   <label className="seller-field">
-                    <span>Thời gian bắt đầu</span>
-                    <input type="datetime-local" value={form.startTime} onChange={(event) => updateForm("startTime", event.target.value)} />
-                    {errors.startTime && <small>{errors.startTime}</small>}
+                    <span>Bắt đầu</span>
+                    <select value={startMode} onChange={(event) => setStartMode(event.target.value as "now" | "later")}>
+                      <option value="now">Ngay bây giờ</option>
+                      <option value="later">Hẹn giờ bắt đầu</option>
+                    </select>
                   </label>
 
                   <label className="seller-field">
-                    <span>Thời gian kết thúc</span>
-                    <input type="datetime-local" value={form.endTime} onChange={(event) => updateForm("endTime", event.target.value)} />
-                    {errors.endTime && <small>{errors.endTime}</small>}
+                    <span>Thời lượng phiên</span>
+                    <select value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))}>
+                      {DURATION_OPTIONS.map((hours) => (
+                        <option key={hours} value={hours}>
+                          {hours} giờ{hours === 2 ? " (khuyên dùng)" : ""}
+                        </option>
+                      ))}
+                    </select>
                   </label>
+
+                  {startMode === "later" && (
+                    <label className="seller-field">
+                      <span>Giờ bắt đầu</span>
+                      <input type="datetime-local" value={form.startTime} onChange={(event) => updateForm("startTime", event.target.value)} />
+                      {errors.startTime && <small>{errors.startTime}</small>}
+                    </label>
+                  )}
+
+                  <p className="seller-field" style={{ gridColumn: "1 / -1", fontSize: 13 }}>
+                    {(startMode === "now" && nowMs > 0) || (startMode === "later" && form.startTime)
+                      ? `Phiên diễn ra từ ${timeLabel(startMode === "now" ? nowMs : new Date(form.startTime).getTime())} đến ${timeLabel((startMode === "now" ? nowMs : new Date(form.startTime).getTime()) + durationHours * HOUR_MS)}.`
+                      : "Chọn giờ bắt đầu để xem thời điểm kết thúc."}
+                  </p>
                 </div>
               </section>
 

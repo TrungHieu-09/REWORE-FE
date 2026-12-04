@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import OrderPaymentPanel from "@/app/components/OrderPaymentPanel";
-import { ApiError, ordersApi, reportsApi, sellerDisplayName, type Order, type OrderStatus, } from "@/app/lib/api";
+import { ApiError, apiAssetUrl, holdsApi, ordersApi, reportsApi, sellerDisplayName, type Order, type OrderStatus, type ProductHoldItem } from "@/app/lib/api";
 
 function formatVND(amount: number) {
   return "₫" + new Intl.NumberFormat("vi-VN").format(amount);
@@ -27,6 +27,9 @@ export default function TabOrders() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [holds, setHolds] = useState<ProductHoldItem[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [holdBusy, setHoldBusy] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +52,50 @@ export default function TabOrders() {
       cancelled = true;
     };
   }, []);
+
+  const loadHolds = () => holdsApi.mine().then((res) => setHolds(res.data)).catch(() => undefined);
+
+  useEffect(() => {
+    void loadHolds();
+  }, []);
+
+  // Đếm ngược giờ giữ hàng; hết giờ thì tải lại để khớp với server (món mở lại, bị trừ điểm).
+  useEffect(() => {
+    if (holds.length === 0) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [holds.length]);
+
+  useEffect(() => {
+    if (!holds.some((hold) => new Date(hold.expiresAt).getTime() <= nowMs)) return;
+    const timer = window.setTimeout(() => {
+      void loadHolds();
+      ordersApi.list({ role: "buyer", limit: 50 }).then((res) => setOrders(res.data)).catch(() => undefined);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [holds, nowMs]);
+
+  const releaseHold = async (hold: ProductHoldItem) => {
+    setHoldBusy(hold.id);
+    setMessage("");
+    try {
+      const res = await holdsApi.release(hold.id);
+      setMessage(res.message);
+      setHolds((items) => items.filter((item) => item.id !== hold.id));
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể huỷ giữ hàng.");
+    } finally {
+      setHoldBusy("");
+    }
+  };
+
+  const countdown = (iso: string) => {
+    const left = Math.max(0, Math.floor((new Date(iso).getTime() - nowMs) / 1000));
+    const h = Math.floor(left / 3600);
+    const m = Math.floor((left % 3600) / 60);
+    const sec = left % 60;
+    return `${h > 0 ? `${h}:` : ""}${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  };
 
   // Có đơn đang chờ thanh toán thì tự tải lại mỗi 5 giây để thấy khi tiền về.
   const hasUnpaid = orders.some((o) => o.status === "PENDING" && (o.paymentStatus ?? "UNPAID") === "UNPAID");
@@ -105,7 +152,44 @@ export default function TabOrders() {
         {message && <p className="text-sm text-[#974226] mt-2">{message}</p>}
       </div>
 
-      {!loading && orders.length === 0 ? (
+      {holds.filter((hold) => !hold.orderId).length > 0 && (
+        <div className="border-b border-[#f2dfd1] bg-[#fff8f0] p-5 space-y-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#8b4c09]">Đang giữ hàng · cần thanh toán</p>
+          {holds
+            .filter((hold) => !hold.orderId)
+            .map((hold) => {
+              const image = hold.product?.images?.[0];
+              return (
+                <div key={hold.id} className="flex flex-col sm:flex-row gap-4 rounded-2xl border border-[#f3cca0] bg-white p-4">
+                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-[#feeadc]">
+                    {image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={apiAssetUrl(image)} alt={hold.product?.title ?? "Sản phẩm"} className="h-full w-full object-cover" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-[#231a11]">{hold.product?.title}</p>
+                    <p className="text-xs text-[#88726c]">{hold.product?.shopName}</p>
+                    <p className="mt-1 font-bold text-[#974226]">{formatVND(hold.product?.price ?? 0)}</p>
+                    <p className="mt-1 text-xs text-[#8b4c09]">
+                      Thanh toán trong <strong className="font-mono text-sm">{countdown(hold.expiresAt)}</strong>. Quá hạn: món mở lại cho người khác và bạn bị trừ 5 điểm uy tín.
+                    </p>
+                  </div>
+                  <div className="flex gap-2 sm:w-48 sm:flex-col sm:justify-center">
+                    <Link href={`/checkout?productId=${encodeURIComponent(hold.productId)}`} className="admin-pill admin-pill-accent justify-center">
+                      Thanh toán ngay
+                    </Link>
+                    <button className="admin-pill admin-pill-muted justify-center" disabled={holdBusy === hold.id} onClick={() => void releaseHold(hold)}>
+                      Huỷ giữ
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+        </div>
+      )}
+
+      {!loading && orders.length === 0 && holds.filter((hold) => !hold.orderId).length === 0 ? (
         <div className="flex flex-col items-center justify-center text-center py-24 px-4">
           <span className="material-symbols-outlined text-[64px] text-[#dbc1b9] mb-4">
             inventory_2
@@ -147,6 +231,14 @@ export default function TabOrders() {
                   </p>
                   {(order.paymentStatus ?? "UNPAID") === "UNPAID" && order.status === "PENDING" && (
                     <div className="mt-3 rounded-xl border border-[#f3cca0] bg-[#fff8f0] p-3 text-xs text-[#55443d] space-y-1">
+                      {(() => {
+                        const hold = holds.find((item) => item.productId === order.productId);
+                        return hold && !hold.buyerMarkedPaid ? (
+                          <p className="rounded-lg bg-[#fff2de] px-2.5 py-1.5 font-semibold text-[#8b4c09]">
+                            Hết hạn giữ hàng sau <span className="font-mono">{countdown(hold.expiresAt)}</span>. Chuyển khoản và bấm &quot;Tôi đã chuyển khoản&quot; trước giờ này, nếu không đơn bị huỷ và bạn bị trừ 5 điểm.
+                          </p>
+                        ) : null;
+                      })()}
                       <p className="font-semibold text-[#7b4a10]">Chuyển khoản trực tiếp cho người bán</p>
                       <OrderPaymentPanel order={order} />
                       <p className="text-[#88726c]">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín. Đơn chuyển sang &quot;Đã thanh toán&quot; khi người bán xác nhận đã nhận tiền.</p>

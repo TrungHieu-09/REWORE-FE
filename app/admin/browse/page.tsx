@@ -47,18 +47,23 @@ function AdminBrowseContent() {
   }, [query, category, sort]);
 
   const moderate = async (product: Product, kind: "hide" | "remove") => {
-    const reason = window.prompt(kind === "hide" ? "Lý do ẩn món này khỏi chợ:" : "Lý do xoá món này (không thể hoàn tác):");
-    if (!reason || reason.trim().length < 2) return;
+    const confirmText = kind === "hide" ? `Ẩn "${product.title}" khỏi chợ?` : `Xoá "${product.title}"? Hành động này không thể hoàn tác.`;
+    if (!window.confirm(confirmText)) return;
+    const reason = kind === "hide" ? "Admin ẩn khỏi chợ" : "Admin xoá món";
     setBusy(true);
     setNote(null);
     try {
-      if (kind === "hide") await adminApi.hideProduct(product.id, reason.trim());
-      else await adminApi.removeProduct(product.id, reason.trim());
+      if (kind === "hide") await adminApi.hideProduct(product.id, reason);
+      else await adminApi.removeProduct(product.id, reason);
       setItems((list) => list.filter((item) => item.id !== product.id));
       setSelected(null);
       setNote({ ok: true, text: kind === "hide" ? "Đã ẩn món khỏi chợ." : "Đã xoá món." });
     } catch (err) {
-      setNote({ ok: false, text: err instanceof ApiError ? err.message : "Không thể thực hiện." });
+      const activeOrder = err instanceof ApiError && err.status === 409;
+      setNote({
+        ok: false,
+        text: activeOrder ? "Món này đang có đơn hàng chưa hoàn tất nên chưa xoá hoặc ẩn được. Hãy đợi đơn xong hoặc huỷ đơn trước." : err instanceof ApiError ? err.message : "Không thể thực hiện.",
+      });
     } finally {
       setBusy(false);
     }
