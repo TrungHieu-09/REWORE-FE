@@ -1590,7 +1590,73 @@ export const adminApi = {
         }[];
       }>
     >("/api/admin/settings", { auth: true }),
+  feedback: (params?: { authorType?: "ALL" | "BUYER" | "SELLER"; status?: string; search?: string; page?: number; limit?: number }) =>
+    apiRequest<
+      ApiListResponse<PlatformFeedback> & { summary: PlatformFeedbackSummary }
+    >(`/api/admin/feedback${toQueryString(params ?? {})}`, { auth: true }),
+  updateFeedback: (id: string, payload: { status?: PlatformFeedbackStatus; isPinned?: boolean; adminNote?: string | null }) =>
+    apiRequest<ApiItemResponse<PlatformFeedback>>(`/api/admin/feedback/${id}`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+  deleteFeedback: (id: string) =>
+    apiRequest<{ success: boolean; message: string }>(`/api/admin/feedback/${id}`, {
+      method: "DELETE",
+      auth: true,
+    }),
 };
+
+export type PlatformFeedbackAuthorType = "BUYER" | "SELLER";
+export type PlatformFeedbackStatus = "NEW" | "REVIEWED" | "FEATURED";
+
+export interface PlatformFeedback {
+  id: string;
+  userId?: string | null;
+  authorType: PlatformFeedbackAuthorType;
+  authorName: string;
+  authorLabel?: string | null;
+  shopName?: string | null;
+  rating: number;
+  comment: string;
+  status: PlatformFeedbackStatus;
+  adminNote?: string | null;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    reputation?: number;
+    avatar?: string | null;
+  } | null;
+}
+
+export interface PlatformFeedbackSummary {
+  total: number;
+  buyerCount: number;
+  sellerCount: number;
+  newCount?: number;
+  reviewedCount?: number;
+  featuredCount?: number;
+  averageRating: number;
+}
+
+export const feedbackApi = {
+  publicList: () =>
+    apiRequest<{ success: true; data: PlatformFeedback[]; summary: PlatformFeedbackSummary }>("/api/feedback/public"),
+  mine: () =>
+    apiRequest<{ success: true; data: PlatformFeedback[] }>("/api/feedback/my", { auth: true }),
+  submit: (payload: { rating: number; comment: string; authorName?: string; authorLabel?: string }) =>
+    apiRequest<ApiItemResponse<PlatformFeedback>>("/api/feedback", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+};
+
 
 
 

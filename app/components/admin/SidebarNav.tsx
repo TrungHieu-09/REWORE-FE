@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type CountKey = "pendingSellers" | "openReports" | "unreadMessages";
+type CountKey = "pendingSellers" | "openReports" | "unreadMessages" | "newFeedback";
 type AdminNavItem = {
   href: string;
   icon: string;
@@ -20,6 +20,7 @@ const ITEMS: AdminNavItem[] = [
   { href: "/admin/products", icon: "styler", label: "Sản phẩm" },
   { href: "/admin/browse", icon: "storefront", label: "Xem chợ" },
   { href: "/admin/reports", icon: "flag", label: "Báo cáo", countKey: "openReports" },
+  { href: "/admin/feedback", icon: "reviews", label: "Đánh giá dự án", countKey: "newFeedback" },
   { href: "/admin/orders", icon: "receipt_long", label: "Đơn hàng" },
   { href: "/admin/settings", icon: "settings", label: "Cài đặt" },
 ];
@@ -28,13 +29,15 @@ export function SidebarNav({
   pendingSellers,
   openReports,
   unreadMessages = 0,
+  newFeedback = 0,
 }: {
   pendingSellers: number;
   openReports: number;
   unreadMessages?: number;
+  newFeedback?: number;
 }) {
   const pathname = usePathname();
-  const counts = { pendingSellers, openReports, unreadMessages };
+  const counts = { pendingSellers, openReports, unreadMessages, newFeedback };
 
   return (
     <aside className="admin-sidebar sp-sidebar">

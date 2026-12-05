@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { getRoleHomeRoute, useAuth } from "@/app/context/AuthContext";
-import { conversationsApi } from "@/app/lib/api";
+import { adminApi, conversationsApi } from "@/app/lib/api";
 import { useSellerSync } from "@/app/lib/seller-sync";
 import { SidebarNav } from "./SidebarNav";
 
@@ -13,28 +13,41 @@ export function AdminShell({
   pendingSellers = 0,
   openReports = 0,
   unreadMessages,
+  newFeedback,
 }: {
   children: ReactNode;
   pendingSellers?: number;
   openReports?: number;
   unreadMessages?: number;
+  newFeedback?: number;
 }) {
   const router = useRouter();
   const { isLoggedIn, isLoading, logout, user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [liveUnreadMessages, setLiveUnreadMessages] = useState(0);
+  const [liveNewFeedback, setLiveNewFeedback] = useState(0);
 
   useEffect(() => {
-    if (!isLoggedIn || !isAdmin || unreadMessages !== undefined) return;
+    if (!isLoggedIn || !isAdmin) return;
     let cancelled = false;
 
     const refresh = () => {
-      conversationsApi
-        .unreadCount()
-        .then((res) => {
-          if (!cancelled) setLiveUnreadMessages(res.data.unread);
-        })
-        .catch(() => undefined);
+      if (unreadMessages === undefined) {
+        conversationsApi
+          .unreadCount()
+          .then((res) => {
+            if (!cancelled) setLiveUnreadMessages(res.data.unread);
+          })
+          .catch(() => undefined);
+      }
+      if (newFeedback === undefined) {
+        adminApi
+          .feedback({ limit: 1 })
+          .then((res) => {
+            if (!cancelled) setLiveNewFeedback(res.summary?.newCount ?? 0);
+          })
+          .catch(() => undefined);
+      }
     };
 
     refresh();
@@ -43,15 +56,23 @@ export function AdminShell({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [isAdmin, isLoggedIn, unreadMessages]);
+  }, [isAdmin, isLoggedIn, newFeedback, unreadMessages]);
 
   useSellerSync(() => {
-    if (!isLoggedIn || !isAdmin || unreadMessages !== undefined) return;
-    conversationsApi
-      .unreadCount()
-      .then((res) => setLiveUnreadMessages(res.data.unread))
-      .catch(() => undefined);
-  }, isLoggedIn && isAdmin && unreadMessages === undefined);
+    if (!isLoggedIn || !isAdmin) return;
+    if (unreadMessages === undefined) {
+      conversationsApi
+        .unreadCount()
+        .then((res) => setLiveUnreadMessages(res.data.unread))
+        .catch(() => undefined);
+    }
+    if (newFeedback === undefined) {
+      adminApi
+        .feedback({ limit: 1 })
+        .then((res) => setLiveNewFeedback(res.summary?.newCount ?? 0))
+        .catch(() => undefined);
+    }
+  }, isLoggedIn && isAdmin);
 
   useEffect(() => {
     if (isLoading) return;
@@ -103,6 +124,7 @@ export function AdminShell({
           pendingSellers={pendingSellers}
           openReports={openReports}
           unreadMessages={unreadMessages ?? liveUnreadMessages}
+          newFeedback={newFeedback ?? liveNewFeedback}
         />
         <main className="admin-main">{children}</main>
       </div>
