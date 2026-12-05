@@ -152,7 +152,7 @@ function ShopContent() {
   const promoteProductId = searchParams.get("promoteProductId");
   const promoteAuctionId = searchParams.get("promoteAuctionId");
 
-  const { isLoggedIn, token, user } = useAuth();
+  const { isLoggedIn, isLoading, token, user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const canCreateListing = hasSellerConsoleAccess(user) && !isAdmin;
   const effectiveSellerId = getEffectiveSellerId(user);
@@ -191,12 +191,19 @@ function ShopContent() {
   );
 
   useEffect(() => {
+    if (!isLoading && !isLoggedIn) {
+      router.replace("/login");
+    }
+  }, [isLoading, isLoggedIn, router]);
+
+  useEffect(() => {
     if (!promoteProductId && !promoteAuctionId) return;
     const t = window.setTimeout(() => setIsCreateStoryOpen(true), 0);
     return () => window.clearTimeout(t);
   }, [promoteAuctionId, promoteProductId]);
 
   const loadStories = useCallback(async () => {
+    if (!isLoggedIn) return;
     try {
       const res = await apiFetch<{ data?: StoryAuthorGroup[] }>("/api/stories", {
         token,
@@ -207,16 +214,17 @@ function ShopContent() {
     } finally {
       setStoriesLoading(false);
     }
-  }, [token]);
+  }, [isLoggedIn, token]);
 
   useEffect(() => {
+    if (!isLoggedIn) return;
     const t = window.setTimeout(() => {
       void loadStories();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadStories]);
+  }, [isLoggedIn, loadStories]);
 
-  useSellerSync(loadStories, true);
+  useSellerSync(loadStories, isLoggedIn);
 
   const handleStoryViewedLocal = useCallback((storyId: string) => {
     setStoryGroups((prev) =>
@@ -255,6 +263,7 @@ function ShopContent() {
   );
 
   const loadCatalog = useCallback(() => {
+    if (!isLoggedIn) return;
     Promise.allSettled([
       productsApi.list({
         limit: 100,
@@ -294,20 +303,22 @@ function ShopContent() {
   }, [filterSellerId, isLoggedIn, searchQ]);
 
   useEffect(() => {
+    if (!isLoggedIn) return;
     const t = window.setTimeout(loadCatalog, 0);
     return () => window.clearTimeout(t);
-  }, [loadCatalog]);
+  }, [isLoggedIn, loadCatalog]);
 
-  useSellerSync(loadCatalog, true);
+  useSellerSync(loadCatalog, isLoggedIn);
 
   useEffect(() => {
+    if (!isLoggedIn) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         loadCatalog();
       }
     }, 15000);
     return () => window.clearInterval(timer);
-  }, [loadCatalog]);
+  }, [isLoggedIn, loadCatalog]);
 
   const hasHeldItems = useMemo(() => items.some((it) => Boolean(it.hold?.expiresAt)), [items]);
   useEffect(() => {
@@ -660,6 +671,38 @@ function ShopContent() {
   // Split displayed items to place editorial banner after first 8 items
   const firstBatch = displayedItems.slice(0, 8);
   const secondBatch = displayedItems.slice(8);
+
+  if (isLoading || !isLoggedIn) {
+    return (
+      <div className="bg-[#fff8f5] text-[#231a11] font-body-md antialiased min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-grow flex items-center justify-center px-6 py-16">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-[#dbc1b9]/50 p-8 text-center space-y-4 shadow-sm">
+            <span className="material-symbols-outlined text-[40px] text-[#974226]">lock</span>
+            <h1 className="text-xl font-bold text-[#231a11]">Vui lòng đăng nhập để xem Feed</h1>
+            <p className="text-sm text-[#655d52]">
+              Tính năng xem bảng tin và khám phá sản phẩm chỉ dành cho thành viên đã đăng nhập REWORE.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Link
+                href="/login"
+                className="px-5 py-2.5 rounded-full bg-[#974226] text-white text-xs font-bold hover:bg-[#b65a3c] transition-colors"
+              >
+                Đăng nhập
+              </Link>
+              <Link
+                href="/register"
+                className="px-5 py-2.5 rounded-full border border-[#dbc1b9] text-[#231a11] text-xs font-bold hover:bg-[#fff8f5] transition-colors"
+              >
+                Đăng ký
+              </Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-[#fff8f5] text-[#231a11] font-body-md antialiased min-h-screen flex flex-col selection:bg-[#ffdbd0] selection:text-[#3a0b00]">

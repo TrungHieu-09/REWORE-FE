@@ -110,6 +110,7 @@ function ProductCard({ id, product }: ProductProps) {
 
 /* ─── Featured Drops Section ─── */
 export default function FeaturedDrops() {
+  const { isLoggedIn, isLoading } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -143,9 +144,11 @@ export default function FeaturedDrops() {
             <p className="section-eyebrow">Mới đăng</p>
             <h2 className="section-title" style={{ textAlign: "left", marginBottom: 0 }}>Đồ nổi bật</h2>
           </div>
-          <Link href="/shop" className="btn-outline-sm">
-            Xem tất cả <span className="material-symbols-outlined" style={{ fontSize: 14, verticalAlign: "middle" }}>arrow_forward</span>
-          </Link>
+          {!isLoading && isLoggedIn && (
+            <Link href="/shop" className="btn-outline-sm">
+              Xem tất cả <span className="material-symbols-outlined" style={{ fontSize: 14, verticalAlign: "middle" }}>arrow_forward</span>
+            </Link>
+          )}
         </div>
         {loading ? (
           <div className="admin-skeleton-list"><div className="admin-skeleton-card" /></div>
