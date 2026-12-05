@@ -263,26 +263,6 @@ function LiveAuctionContent() {
     setBidAmount(currentBid + increment);
   }
 
-  const [ending, setEnding] = useState(false);
-  async function endAuctionNow() {
-    if (!auction) return;
-    const hasBid = bids.length > 0;
-    const text = hasBid
-      ? `Kết thúc phiên ở giá ${fmt(currentBid)}? Người đang dẫn đầu sẽ thắng, tiền được chuyển vào ví của bạn.`
-      : "Chưa có ai ra giá. Kết thúc phiên ngay? Món sẽ trở lại cửa hàng.";
-    if (!window.confirm(text)) return;
-    setEnding(true);
-    try {
-      const res = await auctionsApi.close(auction.id);
-      setAuction(res.data);
-      setMessage(hasBid ? "Đã kết thúc phiên. Tiền của người thắng đã vào ví của bạn, hãy gửi hàng." : "Đã kết thúc phiên, món đã trở lại cửa hàng.");
-    } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : "Không thể kết thúc phiên.");
-    } finally {
-      setEnding(false);
-    }
-  }
-
   async function placeBid(amount = bidAmount || minBid) {
     if (amount < minBid || !auction) return;
     if (!isLoggedIn) {
@@ -479,19 +459,6 @@ function LiveAuctionContent() {
                 ? " · Tiền nằm trong ví đến khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
                 : " · Cọc vẫn là tiền của bạn, chỉ mất nếu thắng mà không thanh toán."}
             </p>
-          )}
-
-          {isOwnAuction && isLiveAuction && (
-            <button
-              type="button"
-              className="la-place-bid-btn"
-              style={{ background: "#556138", marginBottom: 12 }}
-              disabled={ending}
-              onClick={() => void endAuctionNow()}
-            >
-              {ending ? "Đang kết thúc..." : bids.length > 0 ? `Kết thúc phiên · chốt giá ${fmt(currentBid)}` : "Kết thúc phiên"}
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>gavel</span>
-            </button>
           )}
 
           <button

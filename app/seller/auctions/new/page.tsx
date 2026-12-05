@@ -23,7 +23,7 @@ type AuctionForm = {
   endTime: string;
 };
 
-type FieldErrors = Partial<Record<keyof AuctionForm, string>>;
+type FieldErrors = Partial<Record<keyof AuctionForm | "duration", string>>;
 
 const emptyForm: AuctionForm = {
   productId: "",
@@ -39,28 +39,55 @@ const formatVndInput = (value: string) => {
   return digits ? new Intl.NumberFormat("vi-VN").format(Number(digits)) : "";
 };
 const parseMoney = (value: string) => Number(digitsOnly(value));
-const DURATION_OPTIONS = [1, 2, 3];
-const HOUR_MS = 60 * 60 * 1000;
-const timeLabel = (ms: number) =>
-  new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }).format(new Date(ms));
+const DURATION_PRESETS = [
+  { value: "60", label: "1 giờ" },
+  { value: "120", label: "2 giờ (khuyên dùng)" },
+  { value: "180", label: "3 giờ" },
+  { value: "custom", label: "Tùy chọn (tự nhập)" },
+] as const;
+type DurationPreset = (typeof DURATION_PRESETS)[number]["value"];
+type DurationUnit = "minutes" | "hours";
+const QUICK_CUSTOM_MINUTES = [1, 5, 15, 30];
+const MINUTE_MS = 60 * 1000;
+const MAX_DURATION_MINUTES = 7 * 24 * 60;
+const timeLabel = (ms: number, includeSeconds = false) =>
+  new Intl.DateTimeFormat("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(includeSeconds ? { second: "2-digit" } : {}),
+    day: "2-digit",
+    month: "2-digit",
+  }).format(new Date(ms));
 
 export default function NewSellerAuctionPage() {
   const { user, isLoading } = useAuth();
   const [form, setForm] = useState<AuctionForm>(emptyForm);
   const [startMode, setStartMode] = useState<"now" | "later">("now");
-  const [durationHours, setDurationHours] = useState(2);
+  const [durationPreset, setDurationPreset] = useState<DurationPreset>("120");
+  const [customDurationValue, setCustomDurationValue] = useState("1");
+  const [customDurationUnit, setCustomDurationUnit] = useState<DurationUnit>("minutes");
   const [nowMs, setNowMs] = useState(0);
 
-  // Giờ hiện tại để xem trước thời điểm kết thúc (làm mới mỗi 30 giây).
+  const parsedCustomDuration = Number(customDurationValue);
+  const durationMinutes =
+    durationPreset === "custom"
+      ? Number.isFinite(parsedCustomDuration)
+        ? customDurationUnit === "hours"
+          ? Math.round(parsedCustomDuration * 60)
+          : Math.round(parsedCustomDuration)
+        : 0
+      : Number(durationPreset);
+
+  // Giờ hiện tại để xem trước thời điểm kết thúc.
   useEffect(() => {
     const tick = () => setNowMs(Date.now());
     const first = window.setTimeout(tick, 0);
-    const timer = window.setInterval(tick, 30000);
+    const timer = window.setInterval(tick, durationMinutes > 0 && durationMinutes < 60 ? 1000 : 30000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
     };
-  }, []);
+  }, [durationMinutes]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [products, setProducts] = useState<Product[]>([]);
   const [sub, setSub] = useState<SellerSubscriptionData | null>(null);
@@ -134,6 +161,13 @@ export default function NewSellerAuctionPage() {
       if (!form.startTime) nextErrors.startTime = "Chọn giờ bắt đầu.";
       else if (new Date(form.startTime).getTime() < Date.now()) nextErrors.startTime = "Giờ bắt đầu phải ở tương lai.";
     }
+    if (durationPreset === "custom") {
+      if (!Number.isFinite(parsedCustomDuration) || parsedCustomDuration <= 0 || durationMinutes < 1) {
+        nextErrors.duration = "Thời lượng tùy chọn tối thiểu là 1 phút.";
+      } else if (durationMinutes > MAX_DURATION_MINUTES) {
+        nextErrors.duration = "Thời lượng tối đa là 7 ngày.";
+      }
+    }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
@@ -146,8 +180,10 @@ export default function NewSellerAuctionPage() {
 
     if (!validate()) return;
 
-    // Bắt đầu ngay: lùi vài giây để server coi là đang diễn ra.
-    const startMs = startMode === "now" ? Date.now() - 5000 : new Date(form.startTime).getTime();
+    // Bắt đầu ngay: lùi vài giây để server coi là đang diễn ra, thời lượng tính đủ từ lúc tạo.
+    const now = Date.now();
+    const startMs = startMode === "now" ? now - 5000 : new Date(form.startTime).getTime();
+    const endMs = (startMode === "now" ? now : startMs) + durationMinutes * MINUTE_MS;
 
     setSubmitting(true);
     try {
@@ -156,7 +192,7 @@ export default function NewSellerAuctionPage() {
         startPrice: parseMoney(form.startPrice),
         minIncrement: parseMoney(form.minIncrement),
         startTime: new Date(startMs).toISOString(),
-        endTime: new Date(startMs + durationHours * HOUR_MS).toISOString(),
+        endTime: new Date(endMs).toISOString(),
       });
       setToast("Đã tạo phiên đấu giá.");
       notifySellerDataChanged();
@@ -279,14 +315,75 @@ export default function NewSellerAuctionPage() {
 
                   <label className="seller-field">
                     <span>Thời lượng phiên</span>
-                    <select value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))}>
-                      {DURATION_OPTIONS.map((hours) => (
-                        <option key={hours} value={hours}>
-                          {hours} giờ{hours === 2 ? " (khuyên dùng)" : ""}
+                    <select
+                      value={durationPreset}
+                      onChange={(event) => {
+                        setDurationPreset(event.target.value as DurationPreset);
+                        setErrors((current) => ({ ...current, duration: undefined }));
+                      }}
+                    >
+                      {DURATION_PRESETS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
                         </option>
                       ))}
                     </select>
                   </label>
+
+                  {durationPreset === "custom" && (
+                    <div className="seller-field">
+                      <span>Thời lượng tùy chọn</span>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={1}
+                          step={customDurationUnit === "minutes" ? 1 : "any"}
+                          value={customDurationValue}
+                          onChange={(event) => {
+                            setCustomDurationValue(event.target.value);
+                            setErrors((current) => ({ ...current, duration: undefined }));
+                          }}
+                          placeholder="1"
+                          className="flex-1 min-w-0"
+                        />
+                        <select
+                          value={customDurationUnit}
+                          onChange={(event) => {
+                            setCustomDurationUnit(event.target.value as DurationUnit);
+                            setErrors((current) => ({ ...current, duration: undefined }));
+                          }}
+                          style={{ width: 112, flexShrink: 0 }}
+                        >
+                          <option value="minutes">Phút</option>
+                          <option value="hours">Giờ</option>
+                        </select>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {QUICK_CUSTOM_MINUTES.map((mins) => {
+                          const active = customDurationUnit === "minutes" && Number(customDurationValue) === mins;
+                          return (
+                            <button
+                              key={mins}
+                              type="button"
+                              onClick={() => {
+                                setCustomDurationUnit("minutes");
+                                setCustomDurationValue(String(mins));
+                                setErrors((current) => ({ ...current, duration: undefined }));
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                                active
+                                  ? "bg-[#974226] border-[#974226] text-white"
+                                  : "bg-[#fffaf7] border-[#dbc1b9] text-[#55433d] hover:border-[#974226]"
+                              }`}
+                            >
+                              {mins} phút
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {errors.duration && <small>{errors.duration}</small>}
+                    </div>
+                  )}
 
                   {startMode === "later" && (
                     <label className="seller-field">
@@ -297,9 +394,11 @@ export default function NewSellerAuctionPage() {
                   )}
 
                   <p className="seller-field" style={{ gridColumn: "1 / -1", fontSize: 13 }}>
-                    {(startMode === "now" && nowMs > 0) || (startMode === "later" && form.startTime)
-                      ? `Phiên diễn ra từ ${timeLabel(startMode === "now" ? nowMs : new Date(form.startTime).getTime())} đến ${timeLabel((startMode === "now" ? nowMs : new Date(form.startTime).getTime()) + durationHours * HOUR_MS)}.`
-                      : "Chọn giờ bắt đầu để xem thời điểm kết thúc."}
+                    {durationMinutes < 1
+                      ? "Nhập thời lượng tối thiểu 1 phút để xem thời điểm kết thúc."
+                      : (startMode === "now" && nowMs > 0) || (startMode === "later" && form.startTime)
+                        ? `Phiên diễn ra từ ${timeLabel(startMode === "now" ? nowMs : new Date(form.startTime).getTime(), durationMinutes < 60)} đến ${timeLabel((startMode === "now" ? nowMs : new Date(form.startTime).getTime()) + durationMinutes * MINUTE_MS, durationMinutes < 60)}.`
+                        : "Chọn giờ bắt đầu để xem thời điểm kết thúc."}
                   </p>
                 </div>
               </section>
