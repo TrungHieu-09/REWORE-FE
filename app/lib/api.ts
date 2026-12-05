@@ -1291,6 +1291,8 @@ export type AdminStatsPremiumItem = {
 export type AdminStatsOverview = {
   total_users: number;
   total_users_all?: number;
+  total_accounts_all?: number;
+  total_admins?: number;
   total_sellers_approved: number;
   total_sellers_all?: number;
   active_premium_sellers_count?: number;

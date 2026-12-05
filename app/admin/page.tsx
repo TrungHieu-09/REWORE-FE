@@ -101,8 +101,9 @@ export default function AdminDashboardPage() {
   const cancelledOrdersCount = overview?.cancelled_orders_count ?? 0;
   const cancelledOrdersGmv = overview?.cancelled_orders_gmv ?? 0;
 
-  const totalUsers = overview?.total_users ?? users.filter((u) => !u.isBanned).length;
-  const totalUsersAll = overview?.total_users_all ?? users.length;
+  const totalUsers = overview?.total_users ?? users.filter((u) => u.role === "BUYER" && !u.isBanned).length;
+  const totalUsersAll = overview?.total_users_all ?? users.filter((u) => u.role === "BUYER").length;
+  const totalAdmins = overview?.total_admins ?? 0;
 
   const feeRate = overview?.fee_rate_percent ?? 5;
   const platformFees = overview?.platform_fees_total ?? 0;
@@ -134,9 +135,12 @@ export default function AdminDashboardPage() {
     () => [
       {
         icon: "group",
-        label: "Người dùng hoạt động",
+        label: "Người dùng (Buyer)",
         value: String(totalUsers),
-        sub: `${totalUsersAll} tổng · ${Math.max(0, totalUsersAll - totalUsers)} đã khoá`,
+        sub:
+          totalUsersAll > totalUsers
+            ? `${totalUsersAll} tổng · ${totalUsersAll - totalUsers} khoá · tách riêng ${approvedSellers} Seller${totalAdmins > 0 ? ` & ${totalAdmins} Admin` : ""}`
+            : `${totalUsers} Buyer hoạt động · tách riêng ${approvedSellers} Seller${totalAdmins > 0 ? ` & ${totalAdmins} Admin` : ""}`,
       },
       {
         icon: "verified_user",
@@ -150,14 +154,8 @@ export default function AdminDashboardPage() {
         value: formatVnd(gmv),
         sub: `${paidOrdersCount} đơn${cancelledOrdersCount > 0 ? ` · trừ ${cancelledOrdersCount} huỷ` : ""}`,
       },
-      {
-        icon: "today",
-        label: "Đơn hôm nay",
-        value: String(todaysOrders),
-        sub: `Tổng ${totalOrdersCount} đơn`,
-      },
     ],
-    [activePremiumSellers, approvedSellers, approvedSellersAll, cancelledOrdersCount, gmv, paidOrdersCount, todaysOrders, totalOrdersCount, totalUsers, totalUsersAll]
+    [activePremiumSellers, approvedSellers, approvedSellersAll, cancelledOrdersCount, gmv, paidOrdersCount, totalAdmins, totalUsers, totalUsersAll]
   );
 
   const revenueStats = useMemo(
@@ -322,7 +320,7 @@ export default function AdminDashboardPage() {
               </h2>
               <span className="text-[11px] text-[#88726c]">Số liệu thời gian thực từ hệ thống</span>
             </div>
-            <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {operationalStats.map((stat) => (
                 <StatCard key={stat.label} {...stat} />
               ))}
