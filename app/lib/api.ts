@@ -1275,6 +1275,56 @@ export const sellerSubscriptionApi = {
     }),
 };
 
+export type AdminStatsPremiumItem = {
+  id: string;
+  shopName: string;
+  plan: string;
+  durationMonths: number;
+  unitMonthlyPrice: number;
+  amount: number;
+  paymentReference: string | null;
+  status: string;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type AdminStatsOverview = {
+  total_users: number;
+  total_users_all?: number;
+  total_sellers_approved: number;
+  total_sellers_all?: number;
+  active_premium_sellers_count?: number;
+  total_products: number;
+  total_orders: number;
+  today_orders?: number;
+  paid_orders_count?: number;
+  cancelled_orders_count?: number;
+  cancelled_orders_gmv?: number;
+  gmv_total: number;
+  pending_sellers_count: number;
+  open_reports_count: number;
+  fee_rate_percent?: number;
+  platform_fees_total: number;
+  theoretical_fees_total?: number;
+  fee_applied_orders_count?: number;
+  zero_fee_orders_count?: number;
+  seller_net_total?: number;
+  paid_out_to_sellers_total?: number;
+  settled_orders_count?: number;
+  pending_payout_total: number;
+  pending_payout_orders_count?: number;
+  premium_monthly_price?: number;
+  premium_revenue_total?: number;
+  premium_approved_count?: number;
+  premium_approved_months?: number;
+  premium_pending_total?: number;
+  premium_pending_count?: number;
+  total_platform_revenue?: number;
+  theoretical_platform_revenue?: number;
+  premium_transactions?: AdminStatsPremiumItem[];
+  premium_pending_transactions?: AdminStatsPremiumItem[];
+};
+
 export const adminApi = {
   sellerApplications: (query?: AdminApplicationQuery) =>
     apiRequest<ApiListResponse<SellerApplication>>(
@@ -1468,21 +1518,7 @@ export const adminApi = {
       auth: true,
     }),
   statsOverview: () =>
-    apiRequest<ApiItemResponse<{
-      total_users: number;
-      total_users_all?: number;
-      total_sellers_approved: number;
-      total_sellers_all?: number;
-      total_products: number;
-      total_orders: number;
-      today_orders?: number;
-      paid_orders_count?: number;
-      gmv_total: number;
-      pending_sellers_count: number;
-      open_reports_count: number;
-      platform_fees_total: number;
-      pending_payout_total: number;
-    }>>("/api/admin/stats/overview", { auth: true }),
+    apiRequest<ApiItemResponse<AdminStatsOverview>>("/api/admin/stats/overview", { auth: true }),
   statsGrowth: (range: "week" | "month" = "week") =>
     apiRequest<{
       success: true;
@@ -1498,10 +1534,19 @@ export const adminApi = {
           email?: string;
           name?: string;
           reputation?: number;
-          sellerProfile?: { shopName: string; status: string } | null;
+          sellerProfile?: {
+            shopName: string;
+            status: string;
+            subscriptionPlan?: string;
+            subscriptionExpiresAt?: string | null;
+          } | null;
         };
         total_orders: number;
         gmv_total: number;
+        platform_fee_total?: number;
+        seller_net_total?: number;
+        paid_out_total?: number;
+        pending_payout_total?: number;
       }[];
     }>(`/api/admin/stats/top-sellers${toQueryString({ limit })}`, { auth: true }),
   settings: () =>
