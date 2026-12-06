@@ -226,19 +226,11 @@ export default function ProductDetailPage() {
     setMessage("");
     try {
       const res = await holdsApi.create(product.id);
-      setMessage(`${res.message}. Đang chuyển sang trang nhắn tin với chủ shop...`);
-      await reloadProduct();
+      // Giữ xong: món nằm trong Đơn mua của tôi, phải thanh toán trong thời gian giữ.
+      setMessage(`${res.message}. Đang chuyển tới Đơn mua của tôi...`);
       notifySellerDataChanged();
-      try {
-        const convRes = await conversationsApi.start({
-          sellerId: product.sellerId,
-          productId: product.id,
-        });
-        router.push(`/messages?c=${encodeURIComponent(convRes.data.id)}`);
-        return;
-      } catch {
-        // Giữ hàng đã thành công; nếu chưa mở được chat thì giữ lại trạng thái đã giữ trên trang.
-      }
+      router.push("/profile#orders");
+      return;
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Không thể giữ hàng.");
       await reloadProduct();
@@ -542,7 +534,7 @@ export default function ProductDetailPage() {
                           }
                           onClick={() => {
                             if (heldByMe) {
-                              void startChat();
+                              router.push(`/checkout?productId=${encodeURIComponent(product.id)}`);
                             } else if (canHold) {
                               void holdProduct();
                             }

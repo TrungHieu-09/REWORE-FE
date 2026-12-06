@@ -213,7 +213,7 @@ export default function TabOrders() {
               <div key={order.id} className="p-5 flex flex-col sm:flex-row gap-4 hover:bg-[#fff8f5] transition-colors">
                 <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-[#feeadc] shrink-0">
                   {image ? (
-                    <Image src={image} alt={product?.title ?? "Order item"} fill className="object-cover" />
+                    <Image src={apiAssetUrl(image)} alt={product?.title ?? "Order item"} fill className="object-cover" />
                   ) : (
                     <div className="admin-image-placeholder h-full">
                       <span className="material-symbols-outlined">image_not_supported</span>

@@ -76,6 +76,7 @@ export type ApiErrorResponse = {
   errors?: Record<string, string[]>;
   stack?: string;
   requiresOtp?: boolean;
+  requiresRegister?: boolean;
   email?: string;
   retryAfter?: number;
 };
@@ -681,6 +682,7 @@ export class ApiError extends Error {
   totalRequired?: number;
   errors?: Record<string, string[]>;
   requiresOtp?: boolean;
+  requiresRegister?: boolean;
   email?: string;
   retryAfter?: number;
 
@@ -690,7 +692,16 @@ export class ApiError extends Error {
     errors?: Record<string, string[]>,
     meta?: Pick<
       ApiErrorResponse,
-      "code" | "required" | "available" | "shortfall" | "alreadyHeld" | "totalRequired" | "requiresOtp" | "email" | "retryAfter"
+      | "code"
+      | "required"
+      | "available"
+      | "shortfall"
+      | "alreadyHeld"
+      | "totalRequired"
+      | "requiresOtp"
+      | "requiresRegister"
+      | "email"
+      | "retryAfter"
     >
   ) {
     super(message);
@@ -704,6 +715,7 @@ export class ApiError extends Error {
     this.alreadyHeld = meta?.alreadyHeld;
     this.totalRequired = meta?.totalRequired;
     this.requiresOtp = meta?.requiresOtp;
+    this.requiresRegister = meta?.requiresRegister;
     this.email = meta?.email;
     this.retryAfter = meta?.retryAfter;
   }
@@ -849,6 +861,7 @@ export async function apiRequest<T>(
         alreadyHeld: error.alreadyHeld,
         totalRequired: error.totalRequired,
         requiresOtp: error.requiresOtp,
+        requiresRegister: error.requiresRegister,
         email: error.email,
         retryAfter: error.retryAfter,
       }

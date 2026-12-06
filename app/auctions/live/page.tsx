@@ -74,7 +74,7 @@ function LiveAuctionContent() {
   const { isLoggedIn, user } = useAuth();
   const userId = user?.id;
   const searchParams = useSearchParams();
-  const requestedAuctionId = searchParams.get("id");
+  const requestedAuctionId = searchParams.get("id") ?? searchParams.get("auctionId");
   const [activeThumb, setActiveThumb] = useState(0);
   const [auction, setAuction] = useState<Auction | null>(null);
   const [bidAmount, setBidAmount] = useState(0);

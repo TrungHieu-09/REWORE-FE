@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ApiError, bidsApi, type Bid } from "@/app/lib/api";
+import { ApiError, apiAssetUrl, bidsApi, type Bid } from "@/app/lib/api";
 
 function formatVND(amount: number) {
   return "₫" + new Intl.NumberFormat("vi-VN").format(amount);
@@ -69,7 +69,7 @@ export default function TabMyBids() {
           const auction = bid.auction;
           const product = auction?.product;
           const isWinning = bid.isWinning;
-          const image = product?.images?.[0];
+          const image = product?.images?.[0] ? apiAssetUrl(product.images[0]) : "";
           return (
             <div
               key={bid.id}
