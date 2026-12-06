@@ -35,6 +35,7 @@ function ForgotPasswordContent() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notRegistered, setNotRegistered] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(RESEND_COOLDOWN_SECONDS);
   const [resending, setResending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -94,6 +95,7 @@ function ForgotPasswordContent() {
       return;
     }
     setError("");
+    setNotRegistered(false);
     setLoading(true);
     try {
       await authApi.forgotPassword({ email: trimmed });
@@ -102,7 +104,11 @@ function ForgotPasswordContent() {
       switchFrame("frame-2");
       setNotice(`Đã gửi mã 6 số tới ${trimmed}. Bạn có thể gửi lại sau ${RESEND_COOLDOWN_SECONDS} giây.`);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429 && err.retryAfter) {
+      if (err instanceof ApiError && err.requiresRegister) {
+        // Email chưa từng đăng ký: không gửi mã, gợi ý người dùng sang trang đăng ký.
+        setNotRegistered(true);
+        setError(err.message);
+      } else if (err instanceof ApiError && err.status === 429 && err.retryAfter) {
         // Mã vừa được gửi cách đây chưa lâu: vào bước nhập mã và đếm ngược phần còn lại.
         setOtp("");
         setResendCooldown(err.retryAfter);
@@ -290,16 +296,33 @@ function ForgotPasswordContent() {
                         required
                         placeholder="name@example.com"
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (notRegistered) {
+                            setNotRegistered(false);
+                            setError("");
+                          }
+                        }}
                         className="w-full h-[50px] pl-11 pr-4 rounded-xl bg-[#fff8f5] border border-[#e5dacf] text-gray-900 text-sm focus:border-gray-900 focus:outline-none focus:ring-0 focus:bg-white transition-all placeholder:text-gray-400"
                       />
                     </div>
                   </div>
 
                   {error && (
-                    <div className="flex items-center gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
-                      <span className="material-symbols-outlined text-base">error</span>
-                      <span>{error}</span>
+                    <div className="flex items-start gap-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+                      <span className="material-symbols-outlined text-base mt-px">error</span>
+                      <div className="space-y-1.5">
+                        <span className="block">{error}</span>
+                        {notRegistered && (
+                          <Link
+                            href={`/register?email=${encodeURIComponent(email.trim())}`}
+                            className="inline-flex items-center gap-1 font-semibold text-[#a5502f] hover:underline"
+                          >
+                            Đăng ký tài khoản mới
+                            <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   )}
 

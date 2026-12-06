@@ -25,6 +25,13 @@ export default function RegisterPage() {
     if (!isLoading && isLoggedIn && user) router.replace(getRoleHomeRoute(user));
   }, [isLoading, isLoggedIn, user, router]);
 
+  // Từ trang quên mật khẩu sang đây thì điền sẵn email đã nhập.
+  useEffect(() => {
+    const prefill = new URLSearchParams(window.location.search).get("email");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (prefill) setEmail(prefill);
+  }, []);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) { setError("Please enter your full name."); return; }

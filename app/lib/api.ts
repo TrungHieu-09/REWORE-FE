@@ -70,6 +70,7 @@ export type ApiErrorResponse = {
   errors?: Record<string, string[]>;
   stack?: string;
   requiresOtp?: boolean;
+  requiresRegister?: boolean;
   email?: string;
   retryAfter?: number;
 };
@@ -614,6 +615,7 @@ export class ApiError extends Error {
   status: number;
   errors?: Record<string, string[]>;
   requiresOtp?: boolean;
+  requiresRegister?: boolean;
   email?: string;
   retryAfter?: number;
 
@@ -621,13 +623,14 @@ export class ApiError extends Error {
     message: string,
     status: number,
     errors?: Record<string, string[]>,
-    meta?: Pick<ApiErrorResponse, "requiresOtp" | "email" | "retryAfter">
+    meta?: Pick<ApiErrorResponse, "requiresOtp" | "requiresRegister" | "email" | "retryAfter">
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
     this.requiresOtp = meta?.requiresOtp;
+    this.requiresRegister = meta?.requiresRegister;
     this.email = meta?.email;
     this.retryAfter = meta?.retryAfter;
   }
@@ -767,6 +770,7 @@ export async function apiRequest<T>(
       error.errors,
       {
         requiresOtp: error.requiresOtp,
+        requiresRegister: error.requiresRegister,
         email: error.email,
         retryAfter: error.retryAfter,
       }
