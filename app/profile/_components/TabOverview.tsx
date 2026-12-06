@@ -4,10 +4,21 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { hasSellerConsoleAccess, useAuth } from "@/app/context/AuthContext";
-import { bidsApi, holdsApi, ordersApi, wishlistApi, type Bid, type Order } from "@/app/lib/api";
+import { apiAssetUrl, bidsApi, holdsApi, ordersApi, wishlistApi, type Bid, type Order } from "@/app/lib/api";
+
+const ORDER_STATUS_VI: Record<string, string> = {
+  PENDING: "Chờ thanh toán",
+  CONFIRMED: "Đã thanh toán",
+  PAID: "Đã thanh toán",
+  SHIPPED: "Đang giao",
+  DELIVERED: "Đã giao",
+  COMPLETED: "Hoàn tất",
+  CANCELLED: "Đã huỷ",
+  REFUNDED: "Đã hoàn tiền",
+};
 
 function formatDate(iso: string) {
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(iso));
+  return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 }
 
 const statusColor = "bg-[#f2dfd1]/80 text-[#55443d] border border-[#dbc1b9]/60";
@@ -45,20 +56,20 @@ export default function TabOverview() {
   const recentActivity = useMemo(() => {
     const bidItems = bids.map((bid) => ({
       id: `bid-${bid.id}`,
-      title: `Bid Placed — ${bid.auction?.product?.title ?? "Auction item"}`,
+      title: `Ra giá — ${bid.auction?.product?.title ?? "Phiên đấu giá"}`,
       time: formatDate(bid.createdAt),
-      status: bid.isWinning ? "Winning" : "Outbid",
-      imageUrl: bid.auction?.product?.images?.[0],
-      href: "",
+      status: bid.isWinning ? "Đang dẫn đầu" : "Bị vượt giá",
+      imageUrl: apiAssetUrl(bid.auction?.product?.images?.[0]),
+      href: bid.auctionId ? `/auctions/live?auctionId=${bid.auctionId}` : "/auctions",
     }));
 
     const orderItems = orders.map((order) => ({
       id: `order-${order.id}`,
       href: `/orders/${order.id}`,
-      title: `Order — ${order.product?.title ?? "Marketplace item"}`,
+      title: `Đơn hàng — ${order.product?.title ?? "Sản phẩm"}`,
       time: formatDate(order.createdAt),
-      status: order.status,
-      imageUrl: order.product?.images?.[0],
+      status: ORDER_STATUS_VI[order.status] ?? order.status,
+      imageUrl: apiAssetUrl(order.product?.images?.[0]),
     }));
 
     return [...bidItems, ...orderItems].slice(0, 5);
@@ -131,9 +142,13 @@ export default function TabOverview() {
                 </h3>
                 <p className="text-[12px] text-[#88726c] mt-0.5">{item.time}</p>
               </div>
-              <div className="shrink-0">
+              <div className="shrink-0 flex items-center gap-2">
                 <span className={`inline-block px-3 py-1 rounded-full text-[11px] font-semibold ${statusColor}`}>
                   {item.status}
+                </span>
+                <span className="hidden sm:inline-flex items-center text-[12px] font-semibold text-[#974226] group-hover:underline">
+                  Xem chi tiết
+                  <span className="material-symbols-outlined text-[16px]">chevron_right</span>
                 </span>
               </div>
             </Link>
