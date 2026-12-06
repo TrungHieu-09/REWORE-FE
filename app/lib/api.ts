@@ -210,6 +210,15 @@ export type Auction = {
   endTime: string;
   status: AuctionStatus;
   winnerId: string | null;
+  order?: {
+    id: string;
+    status: OrderStatus;
+    paymentStatus?: PaymentStatus;
+    totalPrice?: number;
+    paidAt?: string | null;
+    shippingAddress?: string | null;
+    createdAt?: string;
+  } | null;
   product?: Product;
   seller?: SellerPublic;
   bids?: Bid[];
@@ -254,7 +263,7 @@ export type Order = {
   payoutPaidAt?: string | null;
   buyer?: Pick<User, "id" | "name" | "avatar" | "email">;
   seller?: SellerPublic;
-  product?: Pick<Product, "id" | "title" | "images" | "category" | "price" | "status" | "availabilityStatus"> | null;
+  product?: Pick<Product, "id" | "title" | "images" | "category" | "price" | "brand" | "size" | "status" | "availabilityStatus"> | null;
   auction?: Pick<Auction, "id" | "currentBid" | "endTime"> | null;
   createdAt: string;
   updatedAt: string;
@@ -1037,6 +1046,20 @@ export const ordersApi = {
       method: "PATCH",
       auth: true,
       body: JSON.stringify({ status }),
+    }),
+  updateShipping: (
+    id: string,
+    payload: {
+      receiverName: string;
+      receiverPhone: string;
+      shippingAddress: string;
+      note?: string;
+    }
+  ) =>
+    apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/shipping`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify(payload),
     }),
 };
 

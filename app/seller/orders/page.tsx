@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { EmptyState, LoadingSkeleton } from "../../components/admin/AdminStates";
 import { StatusBadge, orderStatusTone } from "../../components/admin/StatusBadge";
 import { useAuth } from "../../context/AuthContext";
@@ -17,8 +17,9 @@ function formatVnd(amount: number) {
   }).format(amount);
 }
 
-export default function SellerOrdersPage() {
+function SellerOrdersContent() {
   const router = useRouter();
+  const highlightOrderId = useSearchParams().get("orderId") ?? "";
   const { user, isLoading } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -163,8 +164,13 @@ export default function SellerOrdersPage() {
                   {orders.map((order) => {
                     const image = apiAssetUrl(order.product?.images?.[0]);
                     const canShip = order.paymentStatus === "PAID" && (order.status === "CONFIRMED" || order.status === "PAID");
+                    const isHighlighted = Boolean(highlightOrderId && order.id === highlightOrderId);
+                    const shippingLines = (order.shippingAddress ?? "").split("\n").filter(Boolean);
                     return (
-                      <article className="seller-listing-card" key={order.id}>
+                      <article
+                        className={`seller-listing-card ${isHighlighted ? "ring-2 ring-[#974226] ring-offset-2" : ""}`}
+                        key={order.id}
+                      >
                         <div className="seller-listing-image">
                           {image ? (
                             <Image src={image} alt={order.product?.title ?? "Order item"} fill style={{ objectFit: "cover" }} sizes="160px" />
@@ -177,15 +183,37 @@ export default function SellerOrdersPage() {
                         <div className="seller-listing-body">
                           <div className="seller-listing-main">
                             <div>
-                              <h2>{order.product?.title ?? "Order item"}</h2>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2>{order.product?.title ?? "Order item"}</h2>
+                                {order.auctionId && (
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#ffdbd0]/70 text-[#7b2e14] text-[11px] font-semibold">
+                                    Thắng đấu giá
+                                  </span>
+                                )}
+                              </div>
                               <p>Buyer: {sellerDisplayName(order.buyer, order.buyerId)}</p>
                             </div>
                             <span className="sp-price">{formatVnd(order.totalPrice + order.shippingFee)}</span>
                           </div>
+                          {shippingLines.length > 0 && (
+                            <div className="text-[12px] text-[#55433d] bg-[#fff8f5] border border-[#f2dfd1] rounded-xl px-3 py-2 space-y-0.5">
+                              {shippingLines.map((line) => (
+                                <p key={line}>{line}</p>
+                              ))}
+                              {order.note && <p className="text-[#88726c]">Ghi chú: {order.note}</p>}
+                            </div>
+                          )}
+                          {order.status === "CONFIRMED" && order.paymentStatus === "PAID" && !order.shippingAddress && (
+                            <p className="text-[12px] text-[#8b4c09]">
+                              Người thắng đã thanh toán qua ví — đang chờ người thắng nhập địa chỉ nhận hàng.
+                            </p>
+                          )}
                           {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
                             <p className="text-[12px] text-[#8b4c09]">
                               {order.buyerMarkedPaidAt
                                 ? "Người mua báo đã chuyển khoản. Kiểm tra tài khoản ngân hàng rồi bấm \"Đã nhận tiền\"."
+                                : order.auctionId && !order.shippingAddress
+                                ? "Người thắng đấu giá đang nhập địa chỉ nhận hàng và chuẩn bị chuyển khoản."
                                 : "Đang chờ người mua chuyển khoản vào tài khoản của bạn."}
                             </p>
                           )}
@@ -203,7 +231,12 @@ export default function SellerOrdersPage() {
                               <span className="material-symbols-outlined text-[16px]">chat</span>
                               Nhắn tin người mua
                             </button>
-                            {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
+                            {order.status === "CONFIRMED" && order.paymentStatus === "PAID" && !order.shippingAddress && (
+                            <p className="text-[12px] text-[#8b4c09]">
+                              Người thắng đã thanh toán qua ví — đang chờ người thắng nhập địa chỉ nhận hàng.
+                            </p>
+                          )}
+                          {order.status === "PENDING" && order.paymentStatus !== "PAID" && (
                               <button
                                 className="admin-pill admin-pill-accent"
                                 disabled={busyId === order.id}
@@ -242,5 +275,13 @@ export default function SellerOrdersPage() {
           )}
         </main>
       </div>
+  );
+}
+
+export default function SellerOrdersPage() {
+  return (
+    <Suspense fallback={<div className="seller-create-root" />}>
+      <SellerOrdersContent />
+    </Suspense>
   );
 }

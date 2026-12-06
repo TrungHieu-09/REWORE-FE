@@ -110,7 +110,14 @@ export default function SellOrders() {
             <div key={order.id} className="bg-white rounded-2xl border border-[#f2dfd1] p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="font-semibold">{order.product?.title ?? "Món đồ"}</h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-semibold">{order.product?.title ?? "Món đồ"}</h4>
+                    {order.auctionId && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#ffdbd0]/70 text-[#7b2e14] text-[11px] font-semibold">
+                        Thắng đấu giá
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-[#88726c]">Đơn RW-{order.id.slice(-8).toUpperCase()} · {formatDate(order.createdAt)}</p>
                 </div>
                 <span className={`px-3 py-1 rounded-full text-xs font-semibold ${TONE[order.status]}`}>{LABEL[order.status]}</span>
@@ -126,9 +133,13 @@ export default function SellOrders() {
                   <div className="flex justify-between font-bold"><span>Tiền người mua chuyển</span><span className="text-[#974226]">{formatVnd(order.totalPrice + order.shippingFee)}</span></div>
                   <p className="text-[11px] text-[#88726c] pt-1">
                     {order.paymentStatus === "PAID"
-                      ? "Bạn đã xác nhận nhận tiền."
+                      ? order.shippingAddress
+                        ? "Bạn đã xác nhận nhận tiền."
+                        : "Đã thanh toán qua ví — đang chờ người thắng nhập địa chỉ nhận hàng."
                       : order.buyerMarkedPaidAt
                       ? "Người mua báo đã chuyển khoản. Kiểm tra tài khoản ngân hàng rồi bấm “Đã nhận tiền”."
+                      : order.auctionId && !order.shippingAddress
+                      ? "Người thắng đấu giá đang nhập địa chỉ nhận hàng và chuẩn bị chuyển khoản."
                       : "Đang chờ người mua chuyển khoản vào tài khoản của bạn."}
                   </p>
                 </div>

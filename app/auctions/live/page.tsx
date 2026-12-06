@@ -246,18 +246,24 @@ function LiveAuctionContent() {
     return () => window.clearTimeout(timer);
   }, [auction?.id, auction?.status, seconds]);
 
-  // Nếu user là người thắng đấu giá -> tự tạo hội thoại & chuyển sang /messages
+  // Nếu user là người thắng đấu giá & cần hoàn tất địa chỉ/thanh toán -> tự chuyển sang trang checkout giống flow giữ hàng
+  const winningOrder = auction?.order ?? null;
+  const needsWinnerCheckout = Boolean(
+    winningOrder?.id &&
+      (winningOrder.status === "PENDING" ||
+        (winningOrder.status === "CONFIRMED" && !winningOrder.shippingAddress?.trim()))
+  );
   useEffect(() => {
-    if (!isWinner || !auction?.id) return;
+    if (!isWinner || !auction?.id || !winningOrder?.id || !needsWinnerCheckout) return;
     if (winnerRedirectRef.current === auction.id) return;
     winnerRedirectRef.current = auction.id;
 
     const timer = window.setTimeout(() => {
-      void openAuctionChat(auction);
-    }, 1800);
+      router.push(`/checkout?orderId=${encodeURIComponent(winningOrder.id)}`);
+    }, 1500);
 
     return () => window.clearTimeout(timer);
-  }, [isWinner, auction, openAuctionChat]);
+  }, [isWinner, auction?.id, winningOrder?.id, needsWinnerCheckout, router]);
 
   function quickBid(increment: number) {
     setBidAmount(currentBid + increment);
@@ -486,43 +492,79 @@ function LiveAuctionContent() {
                 🎉 Chúc mừng! Bạn đã thắng phiên đấu giá với giá {fmt(currentBid)}!
               </p>
               <p className="text-xs text-[#55433d]">
-                Hệ thống đang chuyển bạn sang trang nhắn tin với shop <strong>{sellerName}</strong> để trao đổi &amp; nhận hàng...
+                {needsWinnerCheckout
+                  ? winningOrder?.paymentStatus === "PAID"
+                    ? "Đơn đã được thanh toán qua ví. Đang chuyển bạn sang trang Checkout để nhập địa chỉ nhận hàng..."
+                    : "Đang chuyển bạn sang trang thanh toán đơn hàng để điền địa chỉ và quét mã VietQR..."
+                  : winningOrder?.paymentStatus === "PAID"
+                  ? "Đơn đấu giá này đã hoàn tất thanh toán và địa chỉ nhận hàng. Theo dõi tiến độ giao hàng trong mục Đơn hàng."
+                  : "Vui lòng hoàn tất thanh toán đơn hàng thắng đấu giá."}
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
+                {winningOrder?.id && needsWinnerCheckout ? (
+                  <Link
+                    href={`/checkout?orderId=${encodeURIComponent(winningOrder.id)}`}
+                    className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold"
+                  >
+                    {winningOrder.paymentStatus === "PAID" ? "Nhập địa chỉ nhận hàng" : "Thanh toán ngay"}
+                  </Link>
+                ) : winningOrder?.id ? (
+                  <Link
+                    href={`/orders/${encodeURIComponent(winningOrder.id)}`}
+                    className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold"
+                  >
+                    Xem chi tiết đơn hàng
+                  </Link>
+                ) : (
+                  <Link
+                    href="/profile#orders"
+                    className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold"
+                  >
+                    Thanh toán đơn thắng đấu giá
+                  </Link>
+                )}
                 <button
                   type="button"
                   disabled={chatBusy}
                   onClick={() => void openAuctionChat(auction)}
-                  className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60"
+                  className="px-4 py-2 rounded-full border border-[#dbc1b9] bg-white text-[#231a11] text-xs font-semibold hover:bg-[#fff8f5] disabled:opacity-60"
                 >
-                  {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với shop ngay"}
+                  {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với shop"}
                 </button>
-                <Link
-                  href="/profile#orders"
-                  className="px-4 py-2 rounded-full border border-[#dbc1b9] bg-white text-[#231a11] text-xs font-semibold hover:bg-[#fff8f5]"
-                >
-                  Xem đơn thắng đấu giá
-                </Link>
               </div>
             </div>
           )}
 
           {auction?.status === "ENDED" && !isWinner && (
-            <div className="mt-4 rounded-2xl border border-[#dbc1b9] bg-[#fff8f5] p-4 space-y-2 text-left">
+            <div className="mt-4 rounded-2xl border border-[#dbc1b9] bg-[#fff8f5] p-4 space-y-2.5 text-left">
               <p className="text-xs font-semibold text-[#55433d]">
                 {auction.winnerId
-                  ? "Phiên đấu giá đã kết thúc và đã xác định người thắng."
+                  ? isOwnAuction
+                    ? winningOrder?.paymentStatus === "PAID"
+                      ? "Người thắng đã thanh toán đơn đấu giá. Hãy kiểm tra đơn hàng và gửi hàng."
+                      : winningOrder?.shippingAddress
+                      ? "Người thắng đã nhập địa chỉ nhận hàng và đang chờ xác nhận chuyển khoản."
+                      : "Phiên đấu giá đã kết thúc. Đang chờ người thắng điền địa chỉ và chuyển khoản VietQR."
+                    : "Phiên đấu giá đã kết thúc và đã xác định người thắng."
                   : "Phiên đấu giá đã kết thúc (chưa có lượt đặt giá nào)."}
               </p>
               {isOwnAuction && auction.winnerId && (
-                <button
-                  type="button"
-                  disabled={chatBusy}
-                  onClick={() => void openAuctionChat(auction)}
-                  className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold disabled:opacity-60"
-                >
-                  {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với người thắng"}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={winningOrder?.id ? `/seller/orders?orderId=${encodeURIComponent(winningOrder.id)}` : "/seller/orders"}
+                    className="px-4 py-2 rounded-full bg-[#974226] hover:bg-[#b65a3c] text-white text-xs font-bold"
+                  >
+                    Quản lý đơn hàng
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={chatBusy}
+                    onClick={() => void openAuctionChat(auction)}
+                    className="px-4 py-2 rounded-full border border-[#dbc1b9] bg-white text-[#231a11] text-xs font-semibold hover:bg-[#fff8f5] disabled:opacity-60"
+                  >
+                    {chatBusy ? "Đang mở tin nhắn..." : "Nhắn tin với người thắng"}
+                  </button>
+                </div>
               )}
             </div>
           )}

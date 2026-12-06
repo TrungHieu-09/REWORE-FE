@@ -221,7 +221,14 @@ export default function TabOrders() {
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <h4 className="text-base font-semibold text-[#231a11] truncate">{product?.title ?? "Order item"}</h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-base font-semibold text-[#231a11] truncate">{product?.title ?? "Order item"}</h4>
+                    {order.auctionId && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#ffdbd0]/70 text-[#7b2e14] text-[11px] font-semibold shrink-0">
+                        Thắng đấu giá
+                      </span>
+                    )}
+                  </div>
                   <p className="text-sm text-[#88726c] mt-1">Seller: {sellerDisplayName(order.seller)}</p>
                   <p className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#231a11] mt-3">
                     {formatVND(order.totalPrice + order.shippingFee)}
@@ -229,8 +236,21 @@ export default function TabOrders() {
                   <p className="text-xs text-[#88726c] mt-2">
                     Thanh toán: {order.paymentStatus ?? "UNPAID"}
                   </p>
+                  {order.paymentStatus === "PAID" && order.status === "CONFIRMED" && !order.shippingAddress && (
+                    <div className="mt-3 rounded-xl border border-[#f3cca0] bg-[#fff8f0] p-3 text-xs text-[#55443d] space-y-2">
+                      <p className="font-semibold text-[#8b4c09]">
+                        Đơn thắng đấu giá đã thanh toán qua ví, nhưng chưa có địa chỉ nhận hàng.
+                      </p>
+                      <Link
+                        href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
+                        className="inline-flex admin-pill admin-pill-accent"
+                      >
+                        Nhập địa chỉ nhận hàng
+                      </Link>
+                    </div>
+                  )}
                   {(order.paymentStatus ?? "UNPAID") === "UNPAID" && order.status === "PENDING" && (
-                    <div className="mt-3 rounded-xl border border-[#f3cca0] bg-[#fff8f0] p-3 text-xs text-[#55443d] space-y-1">
+                    <div className="mt-3 rounded-xl border border-[#f3cca0] bg-[#fff8f0] p-3 text-xs text-[#55443d] space-y-2">
                       {(() => {
                         const hold = holds.find((item) => item.productId === order.productId);
                         return hold && !hold.buyerMarkedPaid ? (
@@ -239,9 +259,25 @@ export default function TabOrders() {
                           </p>
                         ) : null;
                       })()}
-                      <p className="font-semibold text-[#7b4a10]">Chuyển khoản trực tiếp cho người bán</p>
-                      <OrderPaymentPanel order={order} />
-                      <p className="text-[#88726c]">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín. Đơn chuyển sang &quot;Đã thanh toán&quot; khi người bán xác nhận đã nhận tiền.</p>
+                      {order.auctionId && !order.shippingAddress ? (
+                        <div className="space-y-2">
+                          <p className="font-semibold text-[#8b4c09]">
+                            Đơn thắng đấu giá chưa có địa chỉ nhận hàng. Bấm &quot;Thanh toán ngay&quot; để nhập địa chỉ và quét mã VietQR.
+                          </p>
+                          <Link
+                            href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
+                            className="inline-flex admin-pill admin-pill-accent"
+                          >
+                            Thanh toán ngay
+                          </Link>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="font-semibold text-[#7b4a10]">Chuyển khoản trực tiếp cho người bán</p>
+                          <OrderPaymentPanel order={order} />
+                          <p className="text-[#88726c]">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín. Đơn chuyển sang &quot;Đã thanh toán&quot; khi người bán xác nhận đã nhận tiền.</p>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ApiError, bidsApi, type Bid } from "@/app/lib/api";
 
 function formatVND(amount: number) {
@@ -120,8 +121,26 @@ export default function TabMyBids() {
                 </div>
               </div>
 
-              <div className="flex flex-col justify-end sm:min-w-[140px]">
-                <a href={`/auctions/live?id=${encodeURIComponent(bid.auctionId)}`} className={`w-full text-center py-2.5 rounded-xl text-xs font-semibold transition-colors ${isWinning ? "bg-[#f2dfd1] text-[#55443d] hover:bg-[#e9d7c8]" : "bg-[#b65a3c] text-white shadow-md shadow-[#b65a3c]/30 hover:bg-[#974226]"}`}>
+              <div className="flex flex-col justify-end sm:min-w-[160px] gap-2">
+                {auction?.status === "ENDED" && isWinning && auction.order?.id ? (
+                  auction.order.status === "PENDING" ||
+                  (auction.order.status === "CONFIRMED" && !auction.order.shippingAddress?.trim()) ? (
+                    <Link
+                      href={`/checkout?orderId=${encodeURIComponent(auction.order.id)}`}
+                      className="w-full text-center py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#974226] text-white hover:bg-[#b65a3c] transition-colors"
+                    >
+                      {auction.order.paymentStatus === "PAID" ? "Nhập địa chỉ nhận hàng" : "Thanh toán ngay"}
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/orders/${encodeURIComponent(auction.order.id)}`}
+                      className="w-full text-center py-2.5 px-3 rounded-xl text-xs font-semibold bg-[#556138] text-white hover:bg-[#6d7a4f] transition-colors"
+                    >
+                      Xem đơn hàng
+                    </Link>
+                  )
+                ) : null}
+                <a href={`/auctions/live?id=${encodeURIComponent(bid.auctionId)}`} className={`w-full text-center py-2.5 px-3 rounded-xl text-xs font-semibold transition-colors ${isWinning ? "bg-[#f2dfd1] text-[#55443d] hover:bg-[#e9d7c8]" : "bg-[#b65a3c] text-white shadow-md shadow-[#b65a3c]/30 hover:bg-[#974226]"}`}>
                   {isWinning ? "View Auction" : "Increase Bid"}
                 </a>
               </div>

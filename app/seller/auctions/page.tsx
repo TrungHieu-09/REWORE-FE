@@ -17,6 +17,24 @@ const auctionTone = (status: Auction["status"]) => {
   return "neutral";
 };
 
+const auctionOrderLabel = (order?: { status: string; paymentStatus?: string; shippingAddress?: string | null } | null) => {
+  if (!order) return null;
+  if (order.status === "CANCELLED") return { text: "Đơn đã huỷ", tone: "neutral" as const };
+  if (order.status === "REFUNDED") return { text: "Đã hoàn tiền", tone: "neutral" as const };
+  if (order.status === "COMPLETED") return { text: "Đơn hoàn tất", tone: "green" as const };
+  if (order.status === "SHIPPED" || order.status === "DELIVERED") return { text: "Đang giao hàng", tone: "green" as const };
+  if (order.paymentStatus === "PAID") {
+    return {
+      text: order.shippingAddress ? "Đã nhận tiền · Cần gửi hàng" : "Đã thanh toán ví · Chờ nhập địa chỉ",
+      tone: order.shippingAddress ? ("green" as const) : ("orange" as const),
+    };
+  }
+  return {
+    text: order.shippingAddress ? "Chờ người thắng chuyển khoản" : "Chờ người thắng nhập địa chỉ & thanh toán",
+    tone: "orange" as const,
+  };
+};
+
 export default function SellerAuctionsPage() {
   const router = useRouter();
   const { user, isLoading } = useAuth();
@@ -176,6 +194,10 @@ export default function SellerAuctionsPage() {
                         </div>
                         <div className="seller-listing-meta">
                           <StatusBadge label={normalizedStatusLabel(auction.status)} tone={auctionTone(auction.status)} />
+                          {auction.status === "ENDED" && auction.order && (() => {
+                            const badge = auctionOrderLabel(auction.order);
+                            return badge ? <StatusBadge label={badge.text} tone={badge.tone} /> : null;
+                          })()}
                           <span>
                             <span className="material-symbols-outlined">payments</span>
                             Start: {formatVnd(auction.startPrice)}
@@ -193,6 +215,15 @@ export default function SellerAuctionsPage() {
                             <span className="material-symbols-outlined text-[15px]">visibility</span>
                             Xem phiên đấu giá
                           </Link>
+                          {auction.status === "ENDED" && auction.order?.id && (
+                            <Link
+                              href={`/seller/orders?orderId=${encodeURIComponent(auction.order.id)}`}
+                              className="px-4 py-2 rounded-full bg-[#974226] text-white text-xs font-semibold hover:bg-[#b65a3c] transition-colors inline-flex items-center gap-1"
+                            >
+                              <span className="material-symbols-outlined text-[15px]">receipt_long</span>
+                              Quản lý đơn hàng
+                            </Link>
+                          )}
                           {(auction.status === "LIVE" || auction.status === "UPCOMING") && (
                             <>
                               <Link

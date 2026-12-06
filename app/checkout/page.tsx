@@ -34,10 +34,13 @@ const inputClass =
 
 function CheckoutContent() {
   const router = useRouter();
-  const productId = useSearchParams().get("productId") ?? "";
+  const searchParams = useSearchParams();
+  const productId = searchParams.get("productId") ?? "";
+  const orderId = searchParams.get("orderId") ?? "";
   const { user, isLoggedIn, isLoading: authLoading } = useAuth();
 
   const [product, setProduct] = useState<Product | null>(null);
+  const [existingOrder, setExistingOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   // Chỉ lưu những gì người dùng đã gõ; ô chưa gõ lấy mặc định từ hồ sơ.
@@ -58,26 +61,71 @@ function CheckoutContent() {
       router.replace("/login");
       return;
     }
-    if (!productId) return;
+    if (!productId && !orderId) return;
 
     let cancelled = false;
-    Promise.allSettled([productsApi.get(productId)]).then(([productResult]) => {
-      if (cancelled) return;
-      if (productResult.status === "fulfilled") setProduct(productResult.value.data);
-      else setError(productResult.reason instanceof ApiError ? productResult.reason.message : "Không tải được sản phẩm.");
-      setLoading(false);
-    });
+
+    if (orderId) {
+      ordersApi
+        .get(orderId)
+        .then((res) => {
+          if (cancelled) return;
+          const loaded = res.data;
+          setExistingOrder(loaded);
+          if (loaded.product) {
+            setProduct({
+              id: loaded.product.id,
+              title: loaded.product.title,
+              description: "",
+              price: loaded.totalPrice,
+              images: loaded.product.images ?? [],
+              category: loaded.product.category ?? "",
+              condition: "GOOD",
+              status: loaded.product.status ?? "SOLD",
+              availabilityStatus: loaded.product.availabilityStatus ?? "sold",
+              brand: loaded.product.brand ?? null,
+              size: loaded.product.size ?? null,
+              color: null,
+              tags: [],
+              viewCount: 0,
+              sellerId: loaded.sellerId,
+              seller: loaded.seller,
+              createdAt: loaded.createdAt,
+              updatedAt: loaded.updatedAt,
+            });
+          }
+          const hasShipping = Boolean(loaded.shippingAddress?.trim());
+          if (hasShipping && (loaded.paymentStatus === "PAID" || loaded.status === "PENDING")) {
+            setPlaced(loaded);
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setError(err instanceof ApiError ? err.message : "Không tải được đơn hàng.");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    } else {
+      Promise.allSettled([productsApi.get(productId)]).then(([productResult]) => {
+        if (cancelled) return;
+        if (productResult.status === "fulfilled") setProduct(productResult.value.data);
+        else setError(productResult.reason instanceof ApiError ? productResult.reason.message : "Không tải được sản phẩm.");
+        setLoading(false);
+      });
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [authLoading, isLoggedIn, productId, router]);
+  }, [authLoading, isLoggedIn, orderId, productId, router]);
 
   useEffect(() => {
-    if (!placed || placed.paymentStatus === "PAID") return;
+    if ((!placed || placed.paymentStatus === "PAID") && !existingOrder) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [placed]);
+  }, [placed, existingOrder]);
 
   useEffect(() => {
     if (!product?.hold) return;
@@ -98,31 +146,52 @@ function CheckoutContent() {
 
   const update = (key: keyof typeof form, value: string) => setEdits((current) => ({ ...current, [key]: value }));
 
-  const isOwn = Boolean(product && user?.id === product.sellerId);
+  const isAuctionCheckout = Boolean(existingOrder);
+  const isOwn = Boolean(
+    existingOrder ? user?.id === existingOrder.sellerId : product && user?.id === product.sellerId
+  );
   const heldByMe = Boolean(product?.hold?.heldByMe);
   const heldByOther = Boolean(product?.hold && !product.hold.heldByMe);
   const holdSeconds = product?.hold ? Math.max(0, Math.floor((new Date(product.hold.expiresAt).getTime() - nowMs) / 1000)) : 0;
-  const buyable =
-    !isOwn &&
-    product?.status === "ACTIVE" &&
-    (product.availabilityStatus === "available" || (heldByMe && holdSeconds > 0));
+  const auctionOrderAlreadyPaid = Boolean(existingOrder && existingOrder.paymentStatus === "PAID");
+  const auctionOrderPayable = Boolean(
+    existingOrder &&
+      !isOwn &&
+      (existingOrder.status === "PENDING" ||
+        (existingOrder.status === "CONFIRMED" && !existingOrder.shippingAddress?.trim()))
+  );
+  const buyable = isAuctionCheckout
+    ? auctionOrderPayable
+    : Boolean(
+        !isOwn &&
+          product?.status === "ACTIVE" &&
+          (product.availabilityStatus === "available" || (heldByMe && holdSeconds > 0))
+      );
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!product || !buyable) return;
+    if (!buyable) return;
+    if (!existingOrder && !product) return;
     setError("");
     if (form.receiverName.trim().length < 2) return setError("Nhập tên người nhận (ít nhất 2 ký tự).");
     if (form.receiverPhone.trim().length < 8) return setError("Nhập số điện thoại người nhận hợp lệ.");
     if (!form.shippingAddress.trim()) return setError("Nhập địa chỉ nhận hàng.");
     setSubmitting(true);
     try {
-      const res = await ordersApi.create({
-        productId: product.id,
-        receiverName: form.receiverName.trim(),
-        receiverPhone: form.receiverPhone.trim(),
-        shippingAddress: form.shippingAddress.trim(),
-        note: form.note.trim() || undefined,
-      });
+      const res = existingOrder
+        ? await ordersApi.updateShipping(existingOrder.id, {
+            receiverName: form.receiverName.trim(),
+            receiverPhone: form.receiverPhone.trim(),
+            shippingAddress: form.shippingAddress.trim(),
+            note: form.note.trim() || undefined,
+          })
+        : await ordersApi.create({
+            productId: product!.id,
+            receiverName: form.receiverName.trim(),
+            receiverPhone: form.receiverPhone.trim(),
+            shippingAddress: form.shippingAddress.trim(),
+            note: form.note.trim() || undefined,
+          });
       setPlaced(res.data);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -136,18 +205,24 @@ function CheckoutContent() {
     }
   };
 
-  const total = placed ? placed.totalPrice + placed.shippingFee : 0;
+  const displayAmount = existingOrder ? existingOrder.totalPrice + existingOrder.shippingFee : product?.price ?? 0;
+  const total = placed ? placed.totalPrice + placed.shippingFee : displayAmount;
   const unpaidHours = 24;
-  const unpaidSeconds = placed
-    ? Math.max(0, Math.floor((new Date(placed.createdAt).getTime() + unpaidHours * 3600000 - nowMs) / 1000))
+  const countdownOrigin = placed?.createdAt ?? existingOrder?.createdAt;
+  const unpaidSeconds = countdownOrigin
+    ? Math.max(0, Math.floor((new Date(countdownOrigin).getTime() + unpaidHours * 3600000 - nowMs) / 1000))
     : 0;
 
-
   const memo = placed ? `RW-${placed.id.slice(-8).toUpperCase()}` : "";
-  const missingProduct = !productId;
+  const missingProduct = !productId && !orderId;
   const shownError = missingProduct ? "Chưa chọn sản phẩm để thanh toán." : error;
 
-  const image = product?.images?.[0] ? apiAssetUrl(product.images[0]) : "";
+  const image = (placed?.product?.images?.[0] ?? product?.images?.[0]) ? apiAssetUrl(placed?.product?.images?.[0] ?? product?.images?.[0]) : "";
+  const itemTitle = placed?.product?.title ?? product?.title ?? "Sản phẩm";
+  const deliverySummary =
+    placed?.shippingAddress
+      ? placed.shippingAddress.replace(/\n+/g, " · ")
+      : `${form.receiverName} · ${form.receiverPhone} · ${form.shippingAddress}`;
 
   return (
     <div className="bg-[#fff8f5] text-[#231a11] min-h-screen flex flex-col">
@@ -193,8 +268,8 @@ function CheckoutContent() {
             </div>
 
             <div className="mt-6 text-left border-y border-[#f2dfd1] py-4 space-y-2.5 text-xs">
-              <div className="flex justify-between gap-4"><span className="text-[#55433d]">Sản phẩm</span><span className="font-bold text-right">{product?.title}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-[#55433d]">Giao tới</span><span className="text-right">{form.receiverName} · {form.receiverPhone} · {form.shippingAddress}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-[#55433d]">Sản phẩm</span><span className="font-bold text-right">{itemTitle}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-[#55433d]">Giao tới</span><span className="text-right">{deliverySummary}</span></div>
               <div className="flex justify-between pt-2 border-t border-[#f2dfd1]"><span className="font-bold">Đã thanh toán</span><span className="text-lg font-bold text-[#974226]">{formatVnd(total)}</span></div>
             </div>
 
@@ -253,7 +328,9 @@ function CheckoutContent() {
         ) : (
           <>
             <div className="mb-8 flex items-center gap-3 text-sm text-[#55433d]">
-              <Link href="/cart" className="hover:text-[#974226]">Giỏ hàng</Link>
+              <Link href={isAuctionCheckout ? "/auctions" : "/cart"} className="hover:text-[#974226]">
+                {isAuctionCheckout ? "Đấu giá" : "Giỏ hàng"}
+              </Link>
               <span className="text-[#dbc1b9]">/</span>
               <span className="text-[#974226] font-semibold">Thanh toán</span>
               <span className="text-[#dbc1b9]">/</span>
@@ -295,14 +372,24 @@ function CheckoutContent() {
                   <div className="p-4 md:p-5 rounded-2xl border-2 border-[#974226] bg-[#ffdbd0]/20 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-white border border-[#dbc1b9]/40 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[#974226] text-[22px]">qr_code_2</span>
+                        <span className="material-symbols-outlined text-[#974226] text-[22px]">
+                          {auctionOrderAlreadyPaid ? "account_balance_wallet" : "qr_code_2"}
+                        </span>
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold">Chuyển khoản VietQR</span>
-                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#dae9b5] text-[#151f01]">Chuyển thẳng cho người bán</span>
+                          <span className="text-sm font-bold">
+                            {auctionOrderAlreadyPaid ? "Ví REWORE (Đã giữ & thanh toán)" : "Chuyển khoản VietQR"}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#dae9b5] text-[#151f01]">
+                            {auctionOrderAlreadyPaid ? "Đã trừ tiền từ ví" : "Chuyển thẳng cho người bán"}
+                          </span>
                         </div>
-                        <p className="text-xs text-[#55433d]">Sau khi đặt đơn, bạn quét QR chuyển khoản vào tài khoản ngân hàng của shop</p>
+                        <p className="text-xs text-[#55433d]">
+                          {auctionOrderAlreadyPaid
+                            ? "Tiền thắng đấu giá đã được thanh toán qua ví khi kết thúc phiên. Chỉ cần xác nhận địa chỉ nhận hàng."
+                            : "Sau khi đặt đơn, bạn quét QR chuyển khoản vào tài khoản ngân hàng của shop"}
+                        </p>
                       </div>
                     </div>
                     <span className="material-symbols-outlined text-[#974226]">check_circle</span>
@@ -311,7 +398,15 @@ function CheckoutContent() {
                   <div className="mt-6 p-4 rounded-2xl bg-[#fff1e8] border border-[#feeadc] flex items-start gap-3">
                     <span className="material-symbols-outlined text-[#556138] text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>lock</span>
                     <p className="text-xs text-[#55433d]">
-                      <span className="font-bold text-[#231a11]">Thanh toán trực tiếp:</span> bạn chuyển tiền thẳng cho người bán. Người bán xác nhận đã nhận tiền rồi mới gửi hàng, nên hãy kiểm tra kỹ tên chủ tài khoản trước khi chuyển.
+                      {auctionOrderAlreadyPaid ? (
+                        <>
+                          <span className="font-bold text-[#231a11]">Đơn đấu giá đã thanh toán:</span> sau khi bạn xác nhận địa chỉ, người bán sẽ nhận được thông tin giao hàng ngay.
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-[#231a11]">Thanh toán trực tiếp:</span> bạn chuyển tiền thẳng cho người bán. Người bán xác nhận đã nhận tiền rồi mới gửi hàng, nên hãy kiểm tra kỹ tên chủ tài khoản trước khi chuyển.
+                        </>
+                      )}
                     </p>
                   </div>
                 </section>
@@ -319,7 +414,15 @@ function CheckoutContent() {
 
               <aside className="lg:col-span-5 lg:sticky lg:top-28 space-y-6">
                 <div className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 md:p-8">
-                  {heldByMe && holdSeconds > 0 && (
+                  {isAuctionCheckout && existingOrder ? (
+                    <div className="mb-6 p-3 rounded-2xl bg-[#fff2de] border border-[#f3cca0] flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#8b4c09]">
+                        <span className="material-symbols-outlined text-[18px]">gavel</span>
+                        <span>Đơn thắng đấu giá · thanh toán trong</span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-white text-[#974226] font-mono font-bold text-xs">{formatHms(unpaidSeconds)}</span>
+                    </div>
+                  ) : heldByMe && holdSeconds > 0 ? (
                     <div className="mb-6 p-3 rounded-2xl bg-[#fff2de] border border-[#f3cca0] flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs font-semibold text-[#8b4c09]">
                         <span className="material-symbols-outlined text-[18px]">timer</span>
@@ -327,7 +430,7 @@ function CheckoutContent() {
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-white text-[#974226] font-mono font-bold text-xs">{formatCountdown(holdSeconds)}</span>
                     </div>
-                  )}
+                  ) : null}
 
                   <h3 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold mb-5">Tóm tắt đơn hàng</h3>
 
@@ -340,21 +443,22 @@ function CheckoutContent() {
                         <h4 className="font-bold line-clamp-2">{product.title}</h4>
                         <p className="text-xs text-[#55433d] mt-0.5">{sellerDisplayName(product.seller)}</p>
                         <div className="flex flex-wrap gap-1.5 mt-2">
+                          {isAuctionCheckout && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#ffdbd0]/70 text-[#7b2e14]">Thắng đấu giá</span>}
                           {product.brand && <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#fff1e8] text-[#55433d]">{product.brand}</span>}
                           {product.size && <span className="px-2 py-0.5 rounded-full text-[11px] bg-[#fff1e8] text-[#55433d]">Size {product.size}</span>}
                         </div>
                       </div>
-                      <span className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#974226] text-right">{formatVnd(product.price)}</span>
+                      <span className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#974226] text-right">{formatVnd(displayAmount)}</span>
                     </div>
                   </div>
 
                   <div className="py-5 space-y-3 text-sm text-[#55433d]">
-                    <div className="flex justify-between"><span>Tạm tính</span><span className="text-[#231a11] font-medium">{formatVnd(product.price)}</span></div>
+                    <div className="flex justify-between"><span>Tạm tính</span><span className="text-[#231a11] font-medium">{formatVnd(displayAmount)}</span></div>
                     <div className="flex justify-between"><span>Phí vận chuyển</span><span className="text-[#231a11] font-medium">Miễn phí</span></div>
                     <div className="flex justify-between"><span>Phí bảo vệ người mua</span><span className="text-[#556138] font-bold">0đ (Miễn phí)</span></div>
                     <div className="pt-3 border-t border-[#f2dfd1] flex justify-between items-baseline">
                       <span className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#231a11]">Tổng cộng</span>
-                      <span className="font-[family-name:var(--font-playfair)] text-3xl font-bold text-[#974226]">{formatVnd(product.price)}</span>
+                      <span className="font-[family-name:var(--font-playfair)] text-3xl font-bold text-[#974226]">{formatVnd(displayAmount)}</span>
                     </div>
                   </div>
 
@@ -367,11 +471,17 @@ function CheckoutContent() {
                   >
                     <span>
                       {submitting
-                        ? "Đang tạo đơn..."
+                        ? isAuctionCheckout
+                          ? "Đang lưu thông tin..."
+                          : "Đang tạo đơn..."
                         : isOwn
                         ? "Đây là sản phẩm của bạn"
                         : buyable
-                        ? `Thanh toán ${formatVnd(product.price)}`
+                        ? auctionOrderAlreadyPaid
+                          ? "Xác nhận địa chỉ giao hàng"
+                          : `Thanh toán ${formatVnd(displayAmount)}`
+                        : isAuctionCheckout
+                        ? "Đơn hàng không còn chờ thanh toán"
                         : heldByOther
                         ? holdSeconds > 0
                           ? `Đang được người khác giữ · ${formatCountdown(holdSeconds)}`

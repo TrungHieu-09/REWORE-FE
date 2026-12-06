@@ -241,11 +241,44 @@ export default function OrderDetailPage() {
                 )}
               </section>
 
+              {isBuyer && order.paymentStatus === "PAID" && order.status === "CONFIRMED" && !order.shippingAddress && (
+                <section className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 md:p-8">
+                  <h2 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold mb-4">Địa chỉ nhận hàng</h2>
+                  <div className="rounded-2xl bg-[#fff2de] border border-[#f3cca0] p-5 text-center space-y-3">
+                    <p className="text-sm text-[#8b4c09] font-medium">
+                      Đơn thắng đấu giá đã được thanh toán qua ví. Vui lòng nhập địa chỉ nhận hàng để người bán gửi hàng.
+                    </p>
+                    <Link
+                      href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
+                      className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c]"
+                    >
+                      Nhập địa chỉ nhận hàng
+                    </Link>
+                  </div>
+                </section>
+              )}
+
               {unpaid && isBuyer && (
                 <section className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-sm p-6 md:p-8">
                   <h2 className="font-[family-name:var(--font-playfair)] text-2xl font-semibold mb-4">Thanh toán</h2>
-                  <OrderPaymentPanel order={order} onChange={setOrder} />
-                  <p className="mt-4 text-xs text-[#88726c] text-center">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín.</p>
+                  {!order.shippingAddress ? (
+                    <div className="rounded-2xl bg-[#fff2de] border border-[#f3cca0] p-5 text-center space-y-3">
+                      <p className="text-sm text-[#8b4c09] font-medium">
+                        Đơn thắng đấu giá chưa có địa chỉ nhận hàng. Hoàn tất thông tin nhận hàng để thanh toán giống flow mua hàng.
+                      </p>
+                      <Link
+                        href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
+                        className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c]"
+                      >
+                        Nhập địa chỉ &amp; Thanh toán
+                      </Link>
+                    </div>
+                  ) : (
+                    <>
+                      <OrderPaymentPanel order={order} onChange={setOrder} />
+                      <p className="mt-4 text-xs text-[#88726c] text-center">Đơn chưa thanh toán sau 24 giờ sẽ tự huỷ và bị trừ điểm uy tín.</p>
+                    </>
+                  )}
                 </section>
               )}
 
