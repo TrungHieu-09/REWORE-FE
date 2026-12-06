@@ -67,6 +67,12 @@ export type ApiItemResponse<T> = {
 export type ApiErrorResponse = {
   success: false;
   message: string;
+  code?: string;
+  required?: number;
+  available?: number;
+  shortfall?: number;
+  alreadyHeld?: number;
+  totalRequired?: number;
   errors?: Record<string, string[]>;
   stack?: string;
   requiresOtp?: boolean;
@@ -210,6 +216,8 @@ export type Auction = {
   endTime: string;
   status: AuctionStatus;
   winnerId: string | null;
+  escrowUserId?: string | null;
+  escrowAmount?: number;
   order?: {
     id: string;
     status: OrderStatus;
@@ -429,7 +437,18 @@ export type OrderPaymentInfo = PaymentInfo & {
 
 export type WalletTransaction = {
   id: string;
-  type: "TOPUP" | "LISTING_FEE" | "LISTING_REFUND" | "WITHDRAWAL" | "WITHDRAWAL_REFUND" | "AUCTION_FORFEIT" | "AUCTION_COMPENSATION" | "AUCTION_PAYMENT" | "AUCTION_SALE";
+  type:
+    | "TOPUP"
+    | "LISTING_FEE"
+    | "LISTING_REFUND"
+    | "WITHDRAWAL"
+    | "WITHDRAWAL_REFUND"
+    | "AUCTION_FORFEIT"
+    | "AUCTION_COMPENSATION"
+    | "AUCTION_HOLD"
+    | "AUCTION_REFUND"
+    | "AUCTION_PAYMENT"
+    | "AUCTION_SALE";
   refId?: string | null;
   amount: number;
   balanceAfter: number;
@@ -472,6 +491,7 @@ export type AdminTopupRequest = WalletTopupRequest & {
 export type WalletInfo = {
   balance: number;
   locked?: number;
+  heldInAuctions?: number;
   available?: number;
   depositPercent?: number;
   feePercent: number;
@@ -653,6 +673,12 @@ export type UpdateUserPayload = Partial<
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
+  required?: number;
+  available?: number;
+  shortfall?: number;
+  alreadyHeld?: number;
+  totalRequired?: number;
   errors?: Record<string, string[]>;
   requiresOtp?: boolean;
   email?: string;
@@ -662,12 +688,21 @@ export class ApiError extends Error {
     message: string,
     status: number,
     errors?: Record<string, string[]>,
-    meta?: Pick<ApiErrorResponse, "requiresOtp" | "email" | "retryAfter">
+    meta?: Pick<
+      ApiErrorResponse,
+      "code" | "required" | "available" | "shortfall" | "alreadyHeld" | "totalRequired" | "requiresOtp" | "email" | "retryAfter"
+    >
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errors = errors;
+    this.code = meta?.code;
+    this.required = meta?.required;
+    this.available = meta?.available;
+    this.shortfall = meta?.shortfall;
+    this.alreadyHeld = meta?.alreadyHeld;
+    this.totalRequired = meta?.totalRequired;
     this.requiresOtp = meta?.requiresOtp;
     this.email = meta?.email;
     this.retryAfter = meta?.retryAfter;
@@ -807,6 +842,12 @@ export async function apiRequest<T>(
       response.status,
       error.errors,
       {
+        code: error.code,
+        required: error.required,
+        available: error.available,
+        shortfall: error.shortfall,
+        alreadyHeld: error.alreadyHeld,
+        totalRequired: error.totalRequired,
         requiresOtp: error.requiresOtp,
         email: error.email,
         retryAfter: error.retryAfter,
@@ -957,7 +998,7 @@ export const auctionsApi = {
 
 export const bidsApi = {
   create: (payload: { auctionId: string; amount: number }) =>
-    apiRequest<ApiItemResponse<Bid>>("/api/bids", {
+    apiRequest<ApiItemResponse<Bid> & { extraHeld?: number; totalHeld?: number }>("/api/bids", {
       method: "POST",
       auth: true,
       body: JSON.stringify(payload),
@@ -1036,9 +1077,12 @@ export const walletApi = {
   get: (amount?: number) =>
     apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
   balance: () =>
-    apiRequest<ApiItemResponse<{ balance: number; locked?: number; available?: number }>>("/api/wallet/balance", {
-      auth: true,
-    }),
+    apiRequest<ApiItemResponse<{ balance: number; locked?: number; heldInAuctions?: number; available?: number }>>(
+      "/api/wallet/balance",
+      {
+        auth: true,
+      }
+    ),
   requestTopup: (amount: number, note?: string) =>
     apiRequest<ApiItemResponse<WalletTopupRequest> & { message: string; conversationId?: string | null }>(
       "/api/wallet/topup-requests",

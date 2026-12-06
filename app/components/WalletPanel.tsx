@@ -16,6 +16,8 @@ const TYPE_LABEL = {
   WITHDRAWAL_REFUND: "Hoàn tiền rút",
   AUCTION_FORFEIT: "Mất cọc đấu giá",
   AUCTION_COMPENSATION: "Bồi thường đấu giá",
+  AUCTION_HOLD: "Giữ tiền cược đấu giá",
+  AUCTION_REFUND: "Hoàn tiền cược đấu giá",
   AUCTION_PAYMENT: "Trả tiền đấu giá",
   AUCTION_SALE: "Bán đấu giá",
 } as const;
@@ -272,14 +274,15 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
             {isUser
               ? (info.depositPercent ?? 0) > 0
                 ? (info.depositPercent ?? 0) >= 100
-                  ? "Ra giá đấu giá: số tiền ra giá được giữ trong ví đến khi phiên kết thúc. Thắng thì tự chuyển cho người bán, thua thì tự hoàn lại."
-                  : `Ví dùng làm tiền cọc khi ra giá đấu giá (${info.depositPercent}% giá ra). Thắng mà không thanh toán sẽ mất cọc.`
+                  ? "Ra giá đấu giá: hệ thống trừ tạm tiền cược từ ví (nâng giá chỉ trừ phần chênh lệch). Thua hoặc bị vượt giá sẽ hoàn lại ví ngay."
+                  : `Ví dùng làm tiền cọc khi ra giá đấu giá (${info.depositPercent}% giá ra). Thua hoặc bị vượt giá sẽ tự hoàn lại ví.`
                 : "Ví lưu số dư của bạn: nạp tiền bằng QR và rút về ngân hàng khi cần."
               : `Ví dùng để trả phí sàn ${info.feePercent}% khi đăng bán. Tiền bán hàng người mua chuyển thẳng vào tài khoản ngân hàng của bạn.`}
           </p>
-          {(info.locked ?? 0) > 0 && (
+          {(info.heldInAuctions ?? info.locked ?? 0) > 0 && (
             <p className="mt-2 inline-flex rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-[#ffeee1]">
-              Đang giữ cho đấu giá {formatVnd(info.locked ?? 0)} · khả dụng {formatVnd(info.available ?? 0)}
+              Đang giữ cược trong đấu giá {formatVnd(info.heldInAuctions ?? info.locked ?? 0)} · khả dụng{" "}
+              {formatVnd(info.available ?? info.balance)}
             </p>
           )}
         </div>

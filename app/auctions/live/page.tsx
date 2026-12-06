@@ -102,6 +102,7 @@ function LiveAuctionContent() {
   const historyRef = useRef<HTMLDivElement>(null);
   const finalizedSyncRef = useRef<string | null>(null);
   const winnerRedirectRef = useRef<string | null>(null);
+  const escrowSigRef = useRef<string>("");
 
   const openAuctionChat = useCallback(
     async (target: Auction) => {
@@ -150,6 +151,7 @@ function LiveAuctionContent() {
           setMessage("No live auction from API right now.");
           return;
         }
+        escrowSigRef.current = `${res.data.escrowUserId ?? ""}:${res.data.escrowAmount ?? 0}:${res.data.status}`;
         setAuction(res.data);
         const apiBids = res.data.bids?.map(mapBid) ?? [];
         setBids(apiBids.length ? apiBids : []);
@@ -192,7 +194,14 @@ function LiveAuctionContent() {
           setBidAmount((current) => Math.max(current, top + (auction.minIncrement ?? 0)));
         }
         if (auctionRes.status === "fulfilled") {
-          setAuction(auctionRes.value.data);
+          const next = auctionRes.value.data;
+          const nextSig = `${next.escrowUserId ?? ""}:${next.escrowAmount ?? 0}:${next.status}`;
+          if (escrowSigRef.current && escrowSigRef.current !== nextSig) {
+            refreshWallet();
+            window.dispatchEvent(new Event("rewore:wallet-changed"));
+          }
+          escrowSigRef.current = nextSig;
+          setAuction(next);
         }
       });
     };
@@ -202,7 +211,7 @@ function LiveAuctionContent() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [auction?.id, auction?.status, auction?.minIncrement]);
+  }, [auction?.id, auction?.status, auction?.minIncrement, refreshWallet]);
 
   const thumbnails = useMemo(() => {
     const images = auction?.product?.images?.filter(Boolean) ?? [];
@@ -237,7 +246,8 @@ function LiveAuctionContent() {
       auctionsApi
         .get(auction.id)
         .then((res) => {
-          setAuction(res.data);
+          escrowSigRef.current = `${res.data.escrowUserId ?? ""}:${res.data.escrowAmount ?? 0}:${res.data.status}`;
+        setAuction(res.data);
           if (res.data.bids?.length) setBids(res.data.bids.map(mapBid));
         })
         .catch(() => undefined);
@@ -279,19 +289,31 @@ function LiveAuctionContent() {
       const res = await bidsApi.create({ auctionId: auction.id, amount });
       const newEntry = mapBid(res.data);
       setBids((prev) => [newEntry, ...prev]);
+      const nextHeld = res.totalHeld ?? amount;
+      setAuction((prev) =>
+        prev ? { ...prev, currentBid: amount, escrowUserId: userId ?? prev.escrowUserId, escrowAmount: nextHeld } : prev
+      );
+      escrowSigRef.current = `${userId ?? ""}:${nextHeld}:${auction.status}`;
       setBidAmount(amount + minIncrement);
       refreshWallet();
+      window.dispatchEvent(new Event("rewore:wallet-changed"));
       setBidPlaced(true);
       setTimeout(() => setBidPlaced(false), 2500);
       historyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       if (err instanceof ApiError && err.status === 402) {
-        // Chưa đủ tiền cọc trong ví: mở mã QR nạp đúng số còn thiếu, nạp xong tự ra giá lại.
+        // Chưa đủ phần tiền còn thiếu trong ví: mở QR nạp đúng phần chênh (đã trừ phần đang giữ trước đó), nạp xong tự ra giá lại.
         try {
+          if (typeof err.required === "number" && err.required > 0) {
+            setDeposit({ required: err.required, amount });
+            setMessage(err.message);
+            return;
+          }
           const walletInfo = await walletApi.get();
           const pct = walletInfo.data.depositPercent ?? 10;
           const need = pct >= 100 ? amount : Math.max(10000, Math.round((amount * pct) / 100));
-          setDeposit({ required: need, amount });
+          const heldHere = userId && auction.escrowUserId === userId ? auction.escrowAmount ?? 0 : 0;
+          setDeposit({ required: Math.max(0, need - heldHere), amount });
           setMessage(err.message);
           return;
         } catch {
@@ -463,29 +485,38 @@ function LiveAuctionContent() {
               Giá bạn nhập thấp hơn mức tối thiểu {fmt(minBid)}{bids.length > 0 ? ` (giá hiện tại ${fmt(currentBid)} + bước giá ${fmt(minIncrement)})` : ""}.
             </p>
           )}
-          {isLiveAuction && !isOwnAuction && wallet && wallet.pct > 0 && (
-            <p className="la-trust-text" style={{ margin: "8px 4px 0", fontSize: 12 }}>
-              {wallet.pct >= 100 ? "Số tiền ra giá" : `Tiền cọc ${wallet.pct}%`} ={" "}
-              <strong>{fmt(wallet.pct >= 100 ? bidAmount || minBid : Math.max(10000, Math.round(((bidAmount || minBid) * wallet.pct) / 100)))}</strong>
-              {" "}· Ví khả dụng <strong>{fmt(wallet.available)}</strong>.{" "}
-              <button
-                type="button"
-                onClick={() => {
-                  const target = bidAmount || minBid;
-                  const need = wallet.pct >= 100 ? target : Math.max(10000, Math.round((target * wallet.pct) / 100));
-                  setDeposit({ required: need, amount: 0 });
-                }}
-                style={{ color: "#974226", fontWeight: 700, textDecoration: "underline", background: "none", border: "none", padding: 0, cursor: "pointer" }}
-              >
-                Nạp nhanh QR tại đây
-              </button>
-              {" · "}
-              <Link href="/wallet" style={{ color: "#88726c", fontWeight: 600 }}>Mở trang Ví</Link>
-              {wallet.pct >= 100
-                ? " · Tiền nằm trong ví đến khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
-                : " · Cọc vẫn là tiền của bạn, chỉ mất nếu thắng mà không thanh toán."}
-            </p>
-          )}
+          {isLiveAuction && !isOwnAuction && wallet && wallet.pct > 0 && (() => {
+            const targetAmount = bidAmount || minBid;
+            const targetHold = wallet.pct >= 100 ? targetAmount : Math.max(10000, Math.round((targetAmount * wallet.pct) / 100));
+            const heldHere = userId && auction?.escrowUserId === userId ? auction.escrowAmount ?? 0 : 0;
+            const extraNeed = Math.max(0, targetHold - heldHere);
+            return (
+              <p className="la-trust-text" style={{ margin: "8px 4px 0", fontSize: 12 }}>
+                {heldHere > 0 ? (
+                  <>
+                    Đã giữ trong phiên <strong>{fmt(heldHere)}</strong> · Đặt {fmt(targetAmount)} chỉ trừ thêm{" "}
+                    <strong>{fmt(extraNeed)}</strong> từ ví
+                  </>
+                ) : (
+                  <>
+                    {wallet.pct >= 100 ? "Số tiền giữ cược" : `Tiền cọc ${wallet.pct}%`} ={" "}
+                    <strong>{fmt(targetHold)}</strong>
+                  </>
+                )}
+                {" "}· Ví khả dụng <strong>{fmt(wallet.available)}</strong>.{" "}
+                <button
+                  type="button"
+                  onClick={() => setDeposit({ required: extraNeed || targetHold, amount: 0 })}
+                  style={{ color: "#974226", fontWeight: 700, textDecoration: "underline", background: "none", border: "none", padding: 0, cursor: "pointer" }}
+                >
+                  Nạp nhanh QR tại đây
+                </button>
+                {" · "}
+                <Link href="/wallet" style={{ color: "#88726c", fontWeight: 600 }}>Mở trang Ví</Link>
+                {" · Tiền trừ giữ từ ví khi ra giá; bị vượt giá hoặc thua sẽ tự hoàn lại ví."}
+              </p>
+            );
+          })()}
 
           <button
             className="la-place-bid-btn"
