@@ -164,7 +164,7 @@ export default function VerifyOtpPage() {
                   pattern="[0-9]*"
                   maxLength={6}
                   className="auth-input"
-                  placeholder="123456"
+                  placeholder="Nhập mã gồm 6 chữ số"
                   value={otp}
                   onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
                   autoComplete="one-time-code"

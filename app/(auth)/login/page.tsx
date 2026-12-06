@@ -110,7 +110,7 @@ export default function LoginPage() {
                   id="email"
                   type="email"
                   className="auth-input"
-                  placeholder="name@example.com"
+                  placeholder="Nhập địa chỉ email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   autoComplete="email"
@@ -127,7 +127,7 @@ export default function LoginPage() {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   className="auth-input auth-input-padded"
-                  placeholder="••••••••"
+                  placeholder="Nhập mật khẩu"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="current-password"

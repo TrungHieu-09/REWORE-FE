@@ -64,6 +64,26 @@ export default function SellerAuctionsPage() {
     }
   };
 
+  const closeAuction = async (auction: Auction) => {
+    const hasBid = (auction._count?.bids ?? 0) > 0 || auction.currentBid > auction.startPrice;
+    const text = hasBid
+      ? `Kết thúc phiên ở giá ${new Intl.NumberFormat("vi-VN").format(auction.currentBid)}₫? Người đang dẫn đầu sẽ thắng, tiền được chuyển vào ví của bạn.`
+      : "Chưa có ai ra giá. Kết thúc phiên ngay? Món sẽ trở lại cửa hàng.";
+    if (!window.confirm(text)) return;
+    setBusyId(auction.id);
+    setMessage("");
+    try {
+      const res = await auctionsApi.close(auction.id);
+      replaceAuction(res.data);
+      notifySellerDataChanged();
+      setMessage(res.message);
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "Không thể chốt phiên đấu giá.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const sellerStatus = user?.sellerStatus ?? (user?.role === "SELLER" ? "APPROVED" : "NONE");
   const isSeller = user?.role === "SELLER" && sellerStatus === "APPROVED";
   const isPremiumPlan = sub ? sub.effectivePlan === "PREMIUM" : user?.sellerSubscriptionPlan === "PREMIUM";
@@ -233,6 +253,16 @@ export default function SellerAuctionsPage() {
                                 <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
                                 Lên Story
                               </Link>
+                              {auction.status === "LIVE" && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === auction.id}
+                                  onClick={() => closeAuction(auction)}
+                                  className="px-4 py-2 rounded-full bg-[#556138] text-white text-xs font-semibold hover:bg-[#6d7a4f] disabled:opacity-50"
+                                >
+                                  Kết thúc phiên
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 disabled={busyId === auction.id}

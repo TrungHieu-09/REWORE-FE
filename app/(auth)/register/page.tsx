@@ -112,7 +112,7 @@ export default function RegisterPage() {
                   id="fullName"
                   type="text"
                   className="auth-input"
-                  placeholder="Jane Doe"
+                  placeholder="Nhập họ và tên của bạn"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   autoComplete="name"
@@ -127,7 +127,7 @@ export default function RegisterPage() {
                   id="reg-email"
                   type="email"
                   className="auth-input"
-                  placeholder="name@example.com"
+                  placeholder="Nhập địa chỉ email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   autoComplete="email"
@@ -142,7 +142,7 @@ export default function RegisterPage() {
                   id="reg-password"
                   type={showPassword ? "text" : "password"}
                   className="auth-input auth-input-padded"
-                  placeholder="Min. 6 characters"
+                  placeholder="Nhập mật khẩu (từ 6 ký tự)"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
@@ -170,7 +170,7 @@ export default function RegisterPage() {
                   id="confirmPassword"
                   type={showConfirm ? "text" : "password"}
                   className={`auth-input auth-input-padded${confirmPassword && confirmPassword !== password ? " auth-input-error" : confirmPassword && confirmPassword === password ? " auth-input-success" : ""}`}
-                  placeholder="Re-enter your password"
+                  placeholder="Xác nhận lại mật khẩu"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"

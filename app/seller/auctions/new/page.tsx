@@ -47,9 +47,10 @@ const DURATION_PRESETS = [
 ] as const;
 type DurationPreset = (typeof DURATION_PRESETS)[number]["value"];
 type DurationUnit = "minutes" | "hours";
-const QUICK_CUSTOM_MINUTES = [1, 5, 15, 30];
+const QUICK_CUSTOM_MINUTES = [30, 45, 90, 150];
+const MIN_DURATION_MINUTES = 30;
 const MINUTE_MS = 60 * 1000;
-const MAX_DURATION_MINUTES = 7 * 24 * 60;
+const MAX_DURATION_MINUTES = 3 * 60; // khớp với server: 30 phút – 3 giờ
 const timeLabel = (ms: number, includeSeconds = false) =>
   new Intl.DateTimeFormat("vi-VN", {
     hour: "2-digit",
@@ -64,7 +65,7 @@ export default function NewSellerAuctionPage() {
   const [form, setForm] = useState<AuctionForm>(emptyForm);
   const [startMode, setStartMode] = useState<"now" | "later">("now");
   const [durationPreset, setDurationPreset] = useState<DurationPreset>("120");
-  const [customDurationValue, setCustomDurationValue] = useState("1");
+  const [customDurationValue, setCustomDurationValue] = useState("30");
   const [customDurationUnit, setCustomDurationUnit] = useState<DurationUnit>("minutes");
   const [nowMs, setNowMs] = useState(0);
 
@@ -162,10 +163,10 @@ export default function NewSellerAuctionPage() {
       else if (new Date(form.startTime).getTime() < Date.now()) nextErrors.startTime = "Giờ bắt đầu phải ở tương lai.";
     }
     if (durationPreset === "custom") {
-      if (!Number.isFinite(parsedCustomDuration) || parsedCustomDuration <= 0 || durationMinutes < 1) {
-        nextErrors.duration = "Thời lượng tùy chọn tối thiểu là 1 phút.";
+      if (!Number.isFinite(parsedCustomDuration) || parsedCustomDuration <= 0 || durationMinutes < MIN_DURATION_MINUTES) {
+        nextErrors.duration = "Thời lượng tối thiểu là 30 phút.";
       } else if (durationMinutes > MAX_DURATION_MINUTES) {
-        nextErrors.duration = "Thời lượng tối đa là 7 ngày.";
+        nextErrors.duration = "Thời lượng tối đa là 3 giờ.";
       }
     }
 
@@ -336,7 +337,7 @@ export default function NewSellerAuctionPage() {
                       <div className="flex gap-2">
                         <input
                           type="number"
-                          min={1}
+                          min={customDurationUnit === "minutes" ? MIN_DURATION_MINUTES : 0.5}
                           step={customDurationUnit === "minutes" ? 1 : "any"}
                           value={customDurationValue}
                           onChange={(event) => {
@@ -395,7 +396,7 @@ export default function NewSellerAuctionPage() {
 
                   <p className="seller-field" style={{ gridColumn: "1 / -1", fontSize: 13 }}>
                     {durationMinutes < 1
-                      ? "Nhập thời lượng tối thiểu 1 phút để xem thời điểm kết thúc."
+                      ? "Nhập thời lượng từ 30 phút đến 3 giờ để xem thời điểm kết thúc."
                       : (startMode === "now" && nowMs > 0) || (startMode === "later" && form.startTime)
                         ? `Phiên diễn ra từ ${timeLabel(startMode === "now" ? nowMs : new Date(form.startTime).getTime(), durationMinutes < 60)} đến ${timeLabel((startMode === "now" ? nowMs : new Date(form.startTime).getTime()) + durationMinutes * MINUTE_MS, durationMinutes < 60)}.`
                         : "Chọn giờ bắt đầu để xem thời điểm kết thúc."}
