@@ -11,15 +11,20 @@ import {
 } from "@/app/lib/api";
 import { AdminShell } from "../../components/admin/AdminShell";
 import AddUserPanel from "../../components/admin/AddUserPanel";
+import ResetPasswordBox from "../../components/admin/ResetPasswordBox";
 import BankSelect from "../../components/BankSelect";
+import { notifySellerDataChanged } from "@/app/lib/seller-sync";
 
 export default function AdminSellersPage() {
   const [sellers, setSellers] = useState<SellerApplication[]>([]);
-  const [subs, setSubs] = useState<AdminSubscriptionRequest[]>([]);
+  const [pendingSubs, setPendingSubs] = useState<AdminSubscriptionRequest[]>([]);
+  const [activatedSubs, setActivatedSubs] = useState<AdminSubscriptionRequest[]>([]);
   const [busyId, setBusyId] = useState("");
+  const [busySubId, setBusySubId] = useState("");
   const [nowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [resetTarget, setResetTarget] = useState<{ userId: string; email: string } | null>(null);
   const [editing, setEditing] = useState<SellerApplication | null>(null);
   const [editForm, setEditForm] = useState({ shopName: "", bankName: "", bankAccountNumber: "", bankAccountName: "", pickupAddress: "" });
   const [saving, setSaving] = useState(false);
@@ -29,12 +34,13 @@ export default function AdminSellersPage() {
     () =>
       Promise.all([
         adminApi.sellerApplications({ limit: 100 }),
-        // Lỗi ở danh sách gói không làm hỏng danh sách seller.
-        adminApi.subscriptionRequests({ limit: 30 }).catch(() => null),
+        adminApi.subscriptionRequests({ status: "PENDING", limit: 50 }).catch(() => null),
+        adminApi.subscriptionRequests({ status: "APPROVED", limit: 20 }).catch(() => null),
       ])
-        .then(([sellersRes, subsRes]) => {
+        .then(([sellersRes, pendingRes, approvedRes]) => {
           setSellers(sellersRes.data ?? []);
-          setSubs(subsRes?.data ?? []);
+          setPendingSubs(pendingRes?.data ?? []);
+          setActivatedSubs(approvedRes?.data ?? []);
         })
         .catch((err) =>
           setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không tải được danh sách seller." })
@@ -46,6 +52,78 @@ export default function AdminSellersPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleApproveSub = async (reqItem: AdminSubscriptionRequest) => {
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      const res = await adminApi.approveSubscriptionRequest(reqItem.id);
+      setMessage({
+        type: "ok",
+        text: res.wasStacked
+          ? `Đã cộng dồn thêm ${reqItem.durationMonths} tháng gói Premium cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`
+          : `Đã duyệt gói Premium (${reqItem.durationMonths} tháng) cho ${reqItem.sellerProfile?.shopName ?? "shop"} và cập nhật vào Tin nhắn.`,
+      });
+      notifySellerDataChanged();
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể duyệt yêu cầu Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
+
+  const handleRejectSub = async (reqItem: AdminSubscriptionRequest) => {
+    const reason = window.prompt("Lý do từ chối (tùy chọn):", "Chưa nhận được tiền chuyển khoản") ?? "";
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      await adminApi.rejectSubscriptionRequest(reqItem.id, reason.trim() || undefined);
+      setMessage({
+        type: "ok",
+        text: `Đã từ chối yêu cầu Premium của ${reqItem.sellerProfile?.shopName ?? "shop"}.`,
+      });
+      notifySellerDataChanged();
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể từ chối yêu cầu Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
+
+  const handleDeleteSub = async (reqItem: AdminSubscriptionRequest) => {
+    const shopLabel = reqItem.sellerProfile?.shopName ?? reqItem.sellerProfile?.user?.name ?? "shop";
+    const refText = reqItem.paymentReference ? ` (Mã CK: ${reqItem.paymentReference})` : "";
+    if (!window.confirm(`Xoá giao dịch gói ${reqItem.plan} (${reqItem.durationMonths} tháng) của "${shopLabel}"${refText}?`)) {
+      return;
+    }
+    setBusySubId(reqItem.id);
+    setMessage(null);
+    try {
+      await adminApi.deleteSubscriptionRequest(reqItem.id);
+      setActivatedSubs((items) => items.filter((item) => item.id !== reqItem.id));
+      setPendingSubs((items) => items.filter((item) => item.id !== reqItem.id));
+      setMessage({
+        type: "ok",
+        text: `Đã xoá giao dịch gói Premium của ${shopLabel}.`,
+      });
+      await load();
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof ApiError ? err.message : "Không thể xoá giao dịch gói Premium.",
+      });
+    } finally {
+      setBusySubId("");
+    }
+  };
 
   const openEdit = (seller: SellerApplication) => {
     setEditing(seller);
@@ -94,35 +172,6 @@ export default function AdminSellersPage() {
     }
   };
 
-  const approve = async (request: AdminSubscriptionRequest) => {
-    if (!window.confirm("Xác nhận đã nhận tiền và kích hoạt gói Premium cho shop này?")) return;
-    setBusyId(request.id);
-    try {
-      const res = await adminApi.approveSubscriptionRequest(request.id);
-      setMessage({ type: "ok", text: res.message });
-      await load();
-    } catch (err) {
-      setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không thể kích hoạt gói." });
-    } finally {
-      setBusyId("");
-    }
-  };
-
-  const reject = async (request: AdminSubscriptionRequest) => {
-    const reason = window.prompt("Lý do từ chối yêu cầu:");
-    if (!reason || reason.trim().length < 2) return;
-    setBusyId(request.id);
-    try {
-      const res = await adminApi.rejectSubscriptionRequest(request.id, reason.trim());
-      setMessage({ type: "ok", text: res.message });
-      await load();
-    } catch (err) {
-      setMessage({ type: "error", text: err instanceof ApiError ? err.message : "Không thể từ chối yêu cầu." });
-    } finally {
-      setBusyId("");
-    }
-  };
-
   return (
     <AdminShell pendingSellers={0} openReports={0}>
       <div className="flex w-full flex-col gap-6 px-10 py-8">
@@ -157,6 +206,16 @@ export default function AdminSellersPage() {
           />
         )}
 
+        {resetTarget && (
+          <ResetPasswordBox
+            key={resetTarget.userId}
+            userId={resetTarget.userId}
+            email={resetTarget.email}
+            onSuccess={(text) => setMessage({ type: "ok", text })}
+            onClose={() => setResetTarget(null)}
+          />
+        )}
+
         <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f8e5d6] text-xs uppercase tracking-wide text-[#55433d]">
@@ -165,22 +224,25 @@ export default function AdminSellersPage() {
                 <th className="px-4 py-3">Chủ shop</th>
                 <th className="px-4 py-3">Email</th>
                 <th className="px-4 py-3">Trạng thái</th>
-                <th className="px-4 py-3">Gói</th>
+                <th className="px-4 py-3">Gói dịch vụ</th>
+                <th className="px-4 py-3">Mật khẩu</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Đang tải...</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={7}>Đang tải...</td>
                 </tr>
               ) : sellers.length === 0 ? (
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Chưa có seller nào.</td>
+                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={7}>Chưa có seller nào.</td>
                 </tr>
               ) : (
                 sellers.map((seller) => {
-                  const isPremium = seller.subscriptionPlan === "PREMIUM" && (!seller.subscriptionExpiresAt || new Date(seller.subscriptionExpiresAt).getTime() > nowMs);
+                  const isPremium =
+                    seller.subscriptionPlan === "PREMIUM" &&
+                    (!seller.subscriptionExpiresAt || new Date(seller.subscriptionExpiresAt).getTime() > nowMs);
                   return (
                     <tr key={seller.id} className="border-t border-[#f2dfd1]">
                       <td className="px-4 py-3 font-semibold text-[#231a11]">{seller.shopName}</td>
@@ -197,13 +259,36 @@ export default function AdminSellersPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-0.5">
-                          <span className={`inline-block w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold ${isPremium ? "bg-[#e6efd2] text-[#3d4a22]" : "bg-[#f2dfd1] text-[#55433d]"}`}>
+                          <span
+                            className={`inline-block w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              isPremium
+                                ? "bg-[#e6efd2] text-[#3d4a22]"
+                                : "bg-[#f2dfd1] text-[#55433d]"
+                            }`}
+                          >
                             {isPremium ? "PREMIUM" : "FREE"}
                           </span>
                           {isPremium && seller.subscriptionExpiresAt && (
-                            <span className="text-[11px] text-[#88726c]">HSD: {formatDateOnly(seller.subscriptionExpiresAt)}</span>
+                            <span className="text-[11px] text-[#88726c]">
+                              HSD: {formatDateOnly(seller.subscriptionExpiresAt)}
+                            </span>
                           )}
                         </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setResetTarget({
+                              userId: seller.user?.id || seller.userId,
+                              email: seller.user?.email ?? seller.shopName,
+                            })
+                          }
+                          className="rounded-lg border border-[#dbc1b9] px-2.5 py-1 text-xs font-semibold text-[#974226] hover:bg-[#fff1e8] inline-flex items-center gap-1"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">key</span>
+                          <span>Đặt lại / Xem</span>
+                        </button>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <button type="button" onClick={() => openEdit(seller)} className="rounded-full border border-[#dbc1b9] px-3 py-1.5 text-xs font-semibold text-[#55433d] hover:bg-[#feeadc]">
@@ -222,67 +307,114 @@ export default function AdminSellersPage() {
         </div>
 
         <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
-          <div className="border-b border-[#f2dfd1] bg-[#fff8f5] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#55433d]">
-            Yêu cầu mua gói Premium ({subs.length})
+          <div className="border-b border-[#f2dfd1] bg-[#fff1e8] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#974226]">
+            Yêu cầu nâng cấp Premium chờ Admin duyệt ({pendingSubs.length})
           </div>
-          <table className="w-full text-left text-sm">
-            <thead className="bg-[#f8e5d6]/60 text-xs uppercase tracking-wide text-[#55433d]">
-              <tr>
-                <th className="px-4 py-2.5">Shop</th>
-                <th className="px-4 py-2.5">Thời hạn</th>
-                <th className="px-4 py-2.5">Số tiền</th>
-                <th className="px-4 py-2.5">Nội dung CK</th>
-                <th className="px-4 py-2.5">Trạng thái</th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {subs.length === 0 ? (
+          {pendingSubs.length === 0 ? (
+            <p className="px-4 py-6 text-center text-xs text-[#88726c]">
+              Không có yêu cầu nâng cấp Premium nào đang chờ duyệt.
+            </p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#f8e5d6]/60 text-xs uppercase tracking-wide text-[#55433d]">
                 <tr>
-                  <td className="px-4 py-6 text-center text-[#88726c]" colSpan={6}>Chưa có yêu cầu nào.</td>
+                  <th className="px-4 py-2.5">Shop</th>
+                  <th className="px-4 py-2.5">Gói</th>
+                  <th className="px-4 py-2.5">Số tiền</th>
+                  <th className="px-4 py-2.5">Nội dung CK &amp; Ghi chú</th>
+                  <th className="px-4 py-2.5">Thao tác</th>
                 </tr>
-              ) : (
-                subs.map((request) => (
-                  <tr key={request.id} className="border-t border-[#f2dfd1]">
-                    <td className="px-4 py-3 font-semibold text-[#231a11]">
-                      {request.sellerProfile?.shopName ?? request.sellerProfile?.user?.name ?? "-"}
-                    </td>
-                    <td className="px-4 py-3">{request.durationMonths} tháng</td>
-                    <td className="px-4 py-3">{formatVnd(request.amount ?? 0)}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{request.paymentReference ?? "-"}</td>
-                    <td className="px-4 py-3 text-xs">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 font-semibold ${
-                          request.status === "APPROVED"
-                            ? "bg-[#e6efd2] text-[#3d4a22]"
-                            : request.status === "REJECTED"
-                            ? "bg-[#ffdad6] text-[#93000a]"
-                            : "bg-[#fff2de] text-[#8b4c09]"
-                        }`}
-                      >
-                        {request.status === "APPROVED" ? "Đã kích hoạt" : request.status === "REJECTED" ? "Đã đóng" : "Chờ chuyển khoản"}
-                      </span>
-                      <span className="block text-[11px] text-[#88726c] mt-0.5">{formatDateOnly(request.createdAt)}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {request.status === "PENDING" && (
-                        <div className="flex justify-end gap-2">
-                          <button disabled={busyId === request.id} onClick={() => approve(request)} className="rounded-full bg-[#556138] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3f4b25] disabled:opacity-60">
-                            Đã nhận tiền
+              </thead>
+              <tbody>
+                {pendingSubs.map((reqItem) => {
+                  const busy = busySubId === reqItem.id;
+                  return (
+                    <tr key={reqItem.id} className="border-t border-[#f2dfd1]">
+                      <td className="px-4 py-3 font-semibold text-[#231a11]">
+                        {reqItem.sellerProfile?.shopName ?? reqItem.sellerProfile?.user?.name ?? "-"}
+                      </td>
+                      <td className="px-4 py-3">{reqItem.plan} ({reqItem.durationMonths} tháng)</td>
+                      <td className="px-4 py-3 tabular-nums font-semibold text-[#974226]">
+                        {formatVnd(reqItem.amount ?? 0)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#55433d]">
+                        <span className="font-mono font-semibold text-[#231a11]">
+                          {reqItem.paymentReference ?? "-"}
+                        </span>
+                        {reqItem.note && <p className="mt-0.5 text-[#655d52]">{reqItem.note}</p>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleApproveSub(reqItem)}
+                            className="rounded-lg bg-[#556138] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#3f4b25] disabled:opacity-50"
+                          >
+                            Duyệt gói
                           </button>
-                          <button disabled={busyId === request.id} onClick={() => reject(request)} className="rounded-full border border-[#dbc1b9] px-3 py-1.5 text-xs font-semibold text-[#55433d] hover:bg-[#feeadc] disabled:opacity-60">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleRejectSub(reqItem)}
+                            className="rounded-lg border border-[#ba1a1a]/40 px-3 py-1.5 text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                          >
                             Từ chối
                           </button>
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
 
+        {activatedSubs.length > 0 && (
+          <div className="overflow-hidden rounded-2xl border border-[#dbc1b9]/40 bg-white">
+            <div className="border-b border-[#f2dfd1] bg-[#fff8f5] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#55433d]">
+              Lịch sử kích hoạt gói Premium ({activatedSubs.length})
+            </div>
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#f8e5d6]/60 text-xs uppercase tracking-wide text-[#55433d]">
+                <tr>
+                  <th className="px-4 py-2.5">Shop</th>
+                  <th className="px-4 py-2.5">Gói</th>
+                  <th className="px-4 py-2.5">Số tiền</th>
+                  <th className="px-4 py-2.5">Nội dung CK</th>
+                  <th className="px-4 py-2.5">Kích hoạt</th>
+                  <th className="px-4 py-2.5 text-right">Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activatedSubs.map((reqItem) => (
+                  <tr key={reqItem.id} className="border-t border-[#f2dfd1]">
+                    <td className="px-4 py-3 font-semibold text-[#231a11]">
+                      {reqItem.sellerProfile?.shopName ?? reqItem.sellerProfile?.user?.name ?? "-"}
+                    </td>
+                    <td className="px-4 py-3">{reqItem.plan} ({reqItem.durationMonths} tháng)</td>
+                    <td className="px-4 py-3">{formatVnd(reqItem.amount ?? 0)}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{reqItem.paymentReference ?? "-"}</td>
+                    <td className="px-4 py-3 text-xs text-[#3d4a22]">
+                      {reqItem.note || "Đã kích hoạt"} · {formatDateOnly(reqItem.reviewedAt || reqItem.createdAt)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={busySubId === reqItem.id}
+                        onClick={() => void handleDeleteSub(reqItem)}
+                        className="rounded-lg border border-[#ba1a1a]/40 px-3 py-1.5 text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                      >
+                        {busySubId === reqItem.id ? "Đang xoá..." : "Xoá"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {editing && (

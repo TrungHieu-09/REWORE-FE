@@ -11,7 +11,7 @@ export default function CtaBanner() {
                 <span className="material-symbols-outlined" style={{ fontSize: 18 }}>storefront</span>
                 Bắt đầu bán đồ
               </a>
-              <a href="/shop" className="btn-outline-light" id="cta-browse-btn">Xem đồ mới</a>
+              <a href="/login" className="btn-outline-light" id="cta-browse-btn">Đăng nhập ngay</a>
             </div>
           </div>
           <div className="cta-decoration" aria-hidden="true">

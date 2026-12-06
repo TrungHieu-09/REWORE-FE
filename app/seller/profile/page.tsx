@@ -11,11 +11,16 @@ const formatVnd = (amount: number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(amount);
 
 const REASON_LABELS: Record<string, string> = {
+  HOLD_EXPIRED: "Giữ hàng quá 1 giờ không mua",
+  HOLD_CONVERTED: "Mua sản phẩm đang giữ trong 1 giờ",
+  COMPLETED_ORDER: "Hoàn tất đơn hàng",
+  PAID_ON_TIME: "Thanh toán đúng hạn",
+  CANCELLED_UNPAID: "Huỷ / quá hạn thanh toán đơn",
   UNPAID_ORDER: "Người mua không thanh toán",
   AUCTION_UNPAID: "Thắng đấu giá nhưng không thanh toán",
   SELLER_CANCEL_PAID: "Huỷ đơn đã được thanh toán",
+  LATE_SHIPMENT: "Giao hàng quá hạn",
   SHIP_OVERDUE: "Giao hàng quá hạn",
-  HOLD_EXPIRED: "Giữ hàng hết giờ",
   ORDER_COMPLETED: "Đơn hàng hoàn tất",
   ADMIN_ADJUST: "Admin điều chỉnh",
 };
@@ -168,7 +173,7 @@ export default function SellerProfilePage() {
         <section className="bg-white rounded-2xl border border-[#dbc1b9]/30 p-6 space-y-4">
           <h2 className="text-[11px] font-semibold text-[#231a11] uppercase tracking-[0.08em] border-b border-[#f2dfd1] pb-3">Điểm uy tín người bán</h2>
           <p className="text-[13px] text-[#55443d] leading-relaxed">
-            Điểm tăng khi hoàn tất đơn và giảm khi huỷ đơn đã thanh toán hoặc giao hàng trễ. Cần từ <strong>{reputation?.minToSell ?? 60}</strong> điểm để đăng bán.
+            Mọi tài khoản bắt đầu từ 100 điểm. Điểm tăng khi hoàn tất đơn và giảm khi huỷ đơn đã thanh toán hoặc giao hàng trễ. Cần từ <strong>{reputation?.minToSell ?? 60}</strong> điểm để đăng bán.
           </p>
           {!reputation || reputation.events.length === 0 ? (
             <p className="text-[13px] text-[#88726c]">Chưa có biến động điểm nào.</p>

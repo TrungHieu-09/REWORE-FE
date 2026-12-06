@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { adminApi, ApiError, type CreateUserPayload, type User } from "../../lib/api";
+import { generateReadablePassword } from "./ResetPasswordBox";
 
 const inputClass =
   "w-full rounded-xl border border-[#dbc1b9]/60 bg-white px-3 py-2 text-sm text-[#231a11] outline-none focus:border-[#974226]";
@@ -21,10 +22,13 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
     role: defaultRole,
     shopName: "",
   });
+  const [showPassword, setShowPassword] = useState(false);
+  const [autofillUnlocked, setAutofillUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
 
+  const unlockAutofill = () => setAutofillUnlocked(true);
   const update = (key: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,22 +67,80 @@ export default function AddUserPanel({ defaultRole = "BUYER", onCreated, onCance
   return (
     <form
       onSubmit={handleSubmit}
+      autoComplete="off"
       className="admin-panel grid grid-cols-1 gap-4 md:grid-cols-2"
       style={{ padding: 20, marginBottom: 16 }}
     >
       <label className="text-sm">
         Email *
-        <input className={inputClass} type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} />
+        <input
+          className={inputClass}
+          type="email"
+          name="new-member-email"
+          autoComplete="off"
+          readOnly={!autofillUnlocked}
+          onFocus={unlockAutofill}
+          onMouseDown={unlockAutofill}
+          placeholder="vd: member@example.com"
+          required
+          value={form.email}
+          onChange={(e) => update("email", e.target.value)}
+        />
         {fe("email")}
       </label>
       <label className="text-sm">
         Họ tên *
-        <input className={inputClass} required minLength={2} value={form.name} onChange={(e) => update("name", e.target.value)} />
+        <input
+          className={inputClass}
+          name="new-member-name"
+          autoComplete="off"
+          required
+          minLength={2}
+          value={form.name}
+          onChange={(e) => update("name", e.target.value)}
+        />
         {fe("name")}
       </label>
       <label className="text-sm">
-        Mật khẩu * (tối thiểu 8 ký tự)
-        <input className={inputClass} type="password" required minLength={8} value={form.password} onChange={(e) => update("password", e.target.value)} />
+        <span className="flex items-center justify-between gap-2">
+          <span>Mật khẩu * (tối thiểu 8 ký tự)</span>
+          <button
+            type="button"
+            onClick={() => {
+              unlockAutofill();
+              update("password", generateReadablePassword());
+              setShowPassword(true);
+            }}
+            className="text-xs font-semibold text-[#974226] hover:underline"
+          >
+            Tạo ngẫu nhiên
+          </button>
+        </span>
+        <div className="relative mt-0.5">
+          <input
+            className={`${inputClass} pr-10`}
+            type={showPassword ? "text" : "password"}
+            name="new-member-password"
+            autoComplete="new-password"
+            readOnly={!autofillUnlocked}
+            onFocus={unlockAutofill}
+            onMouseDown={unlockAutofill}
+            required
+            minLength={8}
+            value={form.password}
+            onChange={(e) => update("password", e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#786a60] hover:text-[#231a11]"
+            aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              {showPassword ? "visibility_off" : "visibility"}
+            </span>
+          </button>
+        </div>
         {fe("password")}
       </label>
       <label className="text-sm">

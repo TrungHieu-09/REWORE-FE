@@ -80,10 +80,10 @@ function CheckoutContent() {
   }, [placed]);
 
   useEffect(() => {
-    if (!product?.hold?.heldByMe) return;
+    if (!product?.hold) return;
     const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [product?.hold?.heldByMe]);
+  }, [product?.hold]);
 
   // Sau khi đặt đơn, hỏi server mỗi 4 giây xem tiền đã về chưa.
   const placedId = placed?.id;
@@ -373,7 +373,9 @@ function CheckoutContent() {
                         : buyable
                         ? `Thanh toán ${formatVnd(product.price)}`
                         : heldByOther
-                        ? "Đang được người khác giữ"
+                        ? holdSeconds > 0
+                          ? `Đang được người khác giữ · ${formatCountdown(holdSeconds)}`
+                          : "Đang được người khác giữ"
                         : "Sản phẩm không còn khả dụng"}
                     </span>
                     {buyable && !submitting && <span className="material-symbols-outlined text-[18px]">arrow_forward</span>}

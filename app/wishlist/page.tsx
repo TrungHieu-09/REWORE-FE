@@ -121,7 +121,7 @@ export default function WishlistPage() {
     }
   };
 
-  const buyerScore = user?.reputation ?? 86;
+  const buyerScore = user?.reputation ?? 100;
 
   return (
     <div className="bg-[#fff8f5] text-[#231a11] font-body-md antialiased min-h-screen flex flex-col">

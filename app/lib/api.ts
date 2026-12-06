@@ -365,7 +365,7 @@ export type ProductHoldItem = {
   } | null;
 };
 
-export type ChatPartner = { id: string; name: string; avatar: string | null };
+export type ChatPartner = { id: string; name: string; avatar: string | null; role?: string };
 
 export type ConversationSummary = {
   id: string;
@@ -1015,6 +1015,7 @@ export const ordersApi = {
       auth: true,
       body: JSON.stringify(payload),
     }),
+  paymentInfo: () => apiRequest<ApiItemResponse<PaymentInfo>>("/api/orders/payment-info", { auth: true }),
   paymentInfoFor: (id: string) => apiRequest<ApiItemResponse<OrderPaymentInfo>>(`/api/orders/${id}/payment-info`, { auth: true }),
   buyerPaid: (id: string) =>
     apiRequest<ApiItemResponse<Order> & { message: string }>(`/api/orders/${id}/buyer-paid`, { method: "POST", auth: true }),
@@ -1179,6 +1180,8 @@ export type SellerSubscriptionHistoryRow = {
 export type SellerPaymentInstruction = {
   qrUrl: string;
   amount: number;
+  transferCode?: string;
+  packageLabel?: string;
   transferContent: string;
   bankCode: string;
   bankName: string;
@@ -1252,11 +1255,76 @@ export const sellerSubscriptionApi = {
       method: "POST",
       auth: true,
     }),
+  reportPayment: (id: string, note?: string) =>
+    apiRequest<{
+      success: true;
+      reported?: boolean;
+      alreadyActivated?: boolean;
+      message: string;
+      data?: SellerSubscriptionHistoryRow;
+      conversationId?: string | null;
+    }>(`/api/seller/subscription-requests/${id}/report-payment`, {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ note }),
+    }),
   cancelPlan: () =>
     apiRequest<{ success: true; message: string }>("/api/seller/subscription/cancel", {
       method: "POST",
       auth: true,
     }),
+};
+
+export type AdminStatsPremiumItem = {
+  id: string;
+  shopName: string;
+  plan: string;
+  durationMonths: number;
+  unitMonthlyPrice: number;
+  amount: number;
+  paymentReference: string | null;
+  status: string;
+  reviewedAt: string | null;
+  createdAt: string;
+};
+
+export type AdminStatsOverview = {
+  total_users: number;
+  total_users_all?: number;
+  total_accounts_all?: number;
+  total_admins?: number;
+  total_sellers_approved: number;
+  total_sellers_all?: number;
+  active_premium_sellers_count?: number;
+  total_products: number;
+  total_orders: number;
+  today_orders?: number;
+  paid_orders_count?: number;
+  cancelled_orders_count?: number;
+  cancelled_orders_gmv?: number;
+  gmv_total: number;
+  pending_sellers_count: number;
+  open_reports_count: number;
+  fee_rate_percent?: number;
+  platform_fees_total: number;
+  theoretical_fees_total?: number;
+  fee_applied_orders_count?: number;
+  zero_fee_orders_count?: number;
+  seller_net_total?: number;
+  paid_out_to_sellers_total?: number;
+  settled_orders_count?: number;
+  pending_payout_total: number;
+  pending_payout_orders_count?: number;
+  premium_monthly_price?: number;
+  premium_revenue_total?: number;
+  premium_approved_count?: number;
+  premium_approved_months?: number;
+  premium_pending_total?: number;
+  premium_pending_count?: number;
+  total_platform_revenue?: number;
+  theoretical_platform_revenue?: number;
+  premium_transactions?: AdminStatsPremiumItem[];
+  premium_pending_transactions?: AdminStatsPremiumItem[];
 };
 
 export const adminApi = {
@@ -1281,17 +1349,39 @@ export const adminApi = {
       })}`,
       { auth: true }
     ),
-  approveSubscriptionRequest: (id: string) =>
-    apiRequest<{ success: true; message: string }>(`/api/admin/subscription-requests/${id}/approve`, {
-      method: "PATCH",
-      auth: true,
-    }),
-  rejectSubscriptionRequest: (id: string, reason: string) =>
-    apiRequest<{ success: true; message: string }>(`/api/admin/subscription-requests/${id}/reject`, {
-      method: "PATCH",
-      auth: true,
-      body: JSON.stringify({ reason }),
-    }),
+  approveSubscriptionRequest: (id: string, note?: string) =>
+    apiRequest<{
+      success: true;
+      message: string;
+      data: AdminSubscriptionRequest;
+      subscriptionExpiresAt?: string | null;
+      wasStacked?: boolean;
+      previousExpiresAt?: string | null;
+    }>(
+      `/api/admin/subscription-requests/${id}/approve`,
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ note }),
+      }
+    ),
+  rejectSubscriptionRequest: (id: string, reason?: string) =>
+    apiRequest<{ success: true; message: string; data: AdminSubscriptionRequest }>(
+      `/api/admin/subscription-requests/${id}/reject`,
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ reason: reason?.trim() || "Từ chối bởi Admin" }),
+      }
+    ),
+  deleteSubscriptionRequest: (id: string) =>
+    apiRequest<{ success: true; message: string }>(
+      `/api/admin/subscription-requests/${id}`,
+      {
+        method: "DELETE",
+        auth: true,
+      }
+    ),
   creditWallet: (payload: { email: string; amount: number; note: string }) =>
     apiRequest<{ success: true; message: string; data: { balance: number } }>("/api/admin/wallets/credit", {
       method: "POST",
@@ -1362,6 +1452,16 @@ export const adminApi = {
       method: "PATCH",
       auth: true,
     }),
+  resetUserPassword: (id: string, password?: string) =>
+    apiRequest<{
+      success: true;
+      message: string;
+      data: { userId: string; email: string; temporaryPassword: string };
+    }>(`/api/admin/users/${id}/reset-password`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify(password ? { password } : {}),
+    }),
   products: (query?: AdminProductQuery) =>
     apiRequest<ApiListResponse<Product>>(
       `/api/admin/products${toQueryString({
@@ -1420,17 +1520,7 @@ export const adminApi = {
       auth: true,
     }),
   statsOverview: () =>
-    apiRequest<ApiItemResponse<{
-      total_users: number;
-      total_sellers_approved: number;
-      total_products: number;
-      total_orders: number;
-      gmv_total: number;
-      pending_sellers_count: number;
-      open_reports_count: number;
-      platform_fees_total: number;
-      pending_payout_total: number;
-    }>>("/api/admin/stats/overview", { auth: true }),
+    apiRequest<ApiItemResponse<AdminStatsOverview>>("/api/admin/stats/overview", { auth: true }),
   statsGrowth: (range: "week" | "month" = "week") =>
     apiRequest<{
       success: true;
@@ -1446,10 +1536,19 @@ export const adminApi = {
           email?: string;
           name?: string;
           reputation?: number;
-          sellerProfile?: { shopName: string; status: string } | null;
+          sellerProfile?: {
+            shopName: string;
+            status: string;
+            subscriptionPlan?: string;
+            subscriptionExpiresAt?: string | null;
+          } | null;
         };
         total_orders: number;
         gmv_total: number;
+        platform_fee_total?: number;
+        seller_net_total?: number;
+        paid_out_total?: number;
+        pending_payout_total?: number;
       }[];
     }>(`/api/admin/stats/top-sellers${toQueryString({ limit })}`, { auth: true }),
   settings: () =>
@@ -1491,7 +1590,73 @@ export const adminApi = {
         }[];
       }>
     >("/api/admin/settings", { auth: true }),
+  feedback: (params?: { authorType?: "ALL" | "BUYER" | "SELLER"; status?: string; search?: string; page?: number; limit?: number }) =>
+    apiRequest<
+      ApiListResponse<PlatformFeedback> & { summary: PlatformFeedbackSummary }
+    >(`/api/admin/feedback${toQueryString(params ?? {})}`, { auth: true }),
+  updateFeedback: (id: string, payload: { status?: PlatformFeedbackStatus; isPinned?: boolean; adminNote?: string | null }) =>
+    apiRequest<ApiItemResponse<PlatformFeedback>>(`/api/admin/feedback/${id}`, {
+      method: "PATCH",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+  deleteFeedback: (id: string) =>
+    apiRequest<{ success: boolean; message: string }>(`/api/admin/feedback/${id}`, {
+      method: "DELETE",
+      auth: true,
+    }),
 };
+
+export type PlatformFeedbackAuthorType = "BUYER" | "SELLER";
+export type PlatformFeedbackStatus = "NEW" | "REVIEWED" | "FEATURED";
+
+export interface PlatformFeedback {
+  id: string;
+  userId?: string | null;
+  authorType: PlatformFeedbackAuthorType;
+  authorName: string;
+  authorLabel?: string | null;
+  shopName?: string | null;
+  rating: number;
+  comment: string;
+  status: PlatformFeedbackStatus;
+  adminNote?: string | null;
+  isPinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  user?: {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    reputation?: number;
+    avatar?: string | null;
+  } | null;
+}
+
+export interface PlatformFeedbackSummary {
+  total: number;
+  buyerCount: number;
+  sellerCount: number;
+  newCount?: number;
+  reviewedCount?: number;
+  featuredCount?: number;
+  averageRating: number;
+}
+
+export const feedbackApi = {
+  publicList: () =>
+    apiRequest<{ success: true; data: PlatformFeedback[]; summary: PlatformFeedbackSummary }>("/api/feedback/public"),
+  mine: () =>
+    apiRequest<{ success: true; data: PlatformFeedback[] }>("/api/feedback/my", { auth: true }),
+  submit: (payload: { rating: number; comment: string; authorName?: string; authorLabel?: string }) =>
+    apiRequest<ApiItemResponse<PlatformFeedback>>("/api/feedback", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify(payload),
+    }),
+};
+
 
 
 

@@ -11,7 +11,7 @@ export default function TrustScore() {
             </p>
             <ul className="trust-list">
               {[
-                { icon: "shield_person", title: "Điểm uy tín", desc: "Mọi tài khoản bắt đầu từ 80 điểm. Điểm tăng khi hoàn tất đơn và giảm khi không thanh toán hay giao trễ." },
+                { icon: "shield_person", title: "Điểm uy tín", desc: "Mọi tài khoản bắt đầu từ 100 điểm. Điểm tăng khi hoàn tất đơn và giảm khi không thanh toán hay giao trễ." },
                 { icon: "rate_review", title: "Đơn hàng rõ ràng", desc: "Theo dõi từng bước của đơn: đã thanh toán, đã gửi hàng, đã giao, hoàn tất." },
                 { icon: "policy", title: "Sàn giữ tiền", desc: "Tiền của bạn được sàn giữ đến khi bạn xác nhận đã nhận hàng." },
               ].map((item) => (

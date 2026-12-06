@@ -18,9 +18,9 @@ export default function Hero() {
           Đồ 2hand tuyển chọn, mỗi món chỉ có một chiếc. Mua bán an tâm trong cộng đồng uy tín.
         </p>
         <div className="hero-actions">
-          <a href="/shop" className="btn-cta" id="hero-explore-btn">
-            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>explore</span>
-            Xem đồ mới
+          <a href="/login" className="btn-cta" id="hero-explore-btn">
+            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>login</span>
+            Đăng nhập xem đồ
           </a>
           <a href="#how-it-works" className="btn-outline" id="hero-works-btn">
             REWORE hoạt động thế nào

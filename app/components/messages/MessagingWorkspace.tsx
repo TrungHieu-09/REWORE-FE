@@ -43,8 +43,8 @@ const AVAILABILITY_LABEL: Record<string, string> = {
 type RoleFilter = "all" | "seller" | "buyer";
 
 interface MessagingWorkspaceProps {
-  variant: "storefront" | "seller";
-  basePath: "/messages" | "/seller/messages";
+  variant: "storefront" | "seller" | "admin";
+  basePath: "/messages" | "/seller/messages" | "/admin/messages";
   defaultFilter?: RoleFilter;
 }
 
@@ -191,7 +191,8 @@ export default function MessagingWorkspace({
     () => conversations.filter((c) => c.role === "buyer").length,
     [conversations]
   );
-  const showRoleTabs = isSellerAccount || (sellerCount > 0 && buyerCount > 0);
+  const showRoleTabs =
+    variant !== "admin" && (isSellerAccount || (sellerCount > 0 && buyerCount > 0));
 
   const visibleConversations = useMemo(() => {
     if (effectiveFilter === "all") return conversations;
@@ -238,7 +239,9 @@ export default function MessagingWorkspace({
     variant === "seller" ? "h-[calc(100vh-9.5rem)] min-h-[540px]" : "h-[calc(100vh-8rem)] min-h-[480px]";
 
   const emptyHint =
-    variant === "seller" || effectiveFilter === "seller" || isSellerAccount
+    variant === "admin"
+      ? "Chưa có tin nhắn nào giữa Admin và Seller. Khi Shop báo cáo chuyển khoản nâng cấp gói Premium, thông báo sẽ tự động hiện tại đây."
+      : variant === "seller" || effectiveFilter === "seller" || isSellerAccount
       ? "Chưa có tin nhắn nào giữa shop và khách hàng. Khi người mua bấm \"Nhắn tin cho shop\" trên sản phẩm hay đơn hàng (hoặc khi bạn nhắn cho khách từ Quản lý đơn hàng), cuộc trò chuyện sẽ hiện tại đây."
       : "Chưa có cuộc trò chuyện nào. Mở một sản phẩm và bấm \"Nhắn tin cho shop\" để bắt đầu.";
 
@@ -251,7 +254,7 @@ export default function MessagingWorkspace({
         <div className="px-5 py-4 border-b border-[#f2dfd1] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#231a11]">
-              {variant === "seller" ? "Tin nhắn Shop" : "Tin nhắn"}
+              {variant === "admin" ? "Tin nhắn Seller" : variant === "seller" ? "Tin nhắn Shop" : "Tin nhắn"}
             </h1>
             {variant === "storefront" && isSellerAccount && (
               <Link
@@ -269,6 +272,15 @@ export default function MessagingWorkspace({
               >
                 <span>Đơn hàng</span>
                 <span className="material-symbols-outlined text-[14px]">receipt_long</span>
+              </Link>
+            )}
+            {variant === "admin" && (
+              <Link
+                href="/admin/sellers"
+                className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
+              >
+                <span>Người bán</span>
+                <span className="material-symbols-outlined text-[14px]">verified_user</span>
               </Link>
             )}
           </div>
@@ -362,12 +374,20 @@ export default function MessagingWorkspace({
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
-                          conversation.role === "seller"
+                          conversation.otherUser.role === "ADMIN"
+                            ? "bg-[#231a11] text-white"
+                            : conversation.role === "seller"
                             ? "bg-[#fff1e8] text-[#974226]"
                             : "bg-[#e6efd2] text-[#3d4a22]"
                         }`}
                       >
-                        {conversation.role === "seller" ? "Khách hỏi shop" : "Bạn hỏi shop"}
+                        {conversation.otherUser.role === "ADMIN"
+                          ? "Admin REWORE"
+                          : variant === "admin"
+                          ? "Shop · Premium"
+                          : conversation.role === "seller"
+                          ? "Khách hỏi shop"
+                          : "Bạn hỏi shop"}
                       </span>
                       {conversation.product && (
                         <p className="text-[11px] text-[#655d52] truncate">{conversation.product.title}</p>
@@ -421,17 +441,31 @@ export default function MessagingWorkspace({
                 <div className="min-w-0">
                   <p className="font-semibold text-sm truncate">{detail.otherUser.name}</p>
                   <p className="text-[11px] text-[#88726c]">
-                    {detail.role === "buyer" ? "Cửa hàng / Người bán" : "Khách hàng / Người mua"}
+                    {detail.otherUser.role === "ADMIN"
+                      ? "Quản trị viên hệ thống REWORE"
+                      : detail.role === "buyer"
+                      ? "Cửa hàng / Người bán"
+                      : "Khách hàng / Người mua"}
                   </p>
                 </div>
               </div>
 
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                  detail.role === "seller" ? "bg-[#fff1e8] text-[#974226]" : "bg-[#e6efd2] text-[#3d4a22]"
+                  detail.otherUser.role === "ADMIN"
+                    ? "bg-[#231a11] text-white"
+                    : detail.role === "seller"
+                    ? "bg-[#fff1e8] text-[#974226]"
+                    : "bg-[#e6efd2] text-[#3d4a22]"
                 }`}
               >
-                {detail.role === "seller" ? "Trả lời với tư cách Shop" : "Bạn là Người mua"}
+                {detail.otherUser.role === "ADMIN"
+                  ? "Trao đổi với Admin"
+                  : variant === "admin"
+                  ? "Trả lời với tư cách Admin"
+                  : detail.role === "seller"
+                  ? "Trả lời với tư cách Shop"
+                  : "Bạn là Người mua"}
               </span>
             </header>
 
@@ -510,7 +544,13 @@ export default function MessagingWorkspace({
                 onChange={(event) => setDraft(event.target.value)}
                 maxLength={1000}
                 placeholder={
-                  detail.role === "seller" ? "Trả lời khách hàng với tư cách Shop..." : "Nhập tin nhắn cho shop..."
+                  detail.otherUser.role === "ADMIN"
+                    ? "Nhắn tin cho Admin REWORE..."
+                    : variant === "admin"
+                    ? "Nhập phản hồi cho Shop..."
+                    : detail.role === "seller"
+                    ? "Trả lời khách hàng với tư cách Shop..."
+                    : "Nhập tin nhắn cho shop..."
                 }
                 className="flex-1 px-4 py-2.5 rounded-full border border-[#dbc1b9]/60 text-sm focus:outline-none focus:border-[#231a11]"
               />

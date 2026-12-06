@@ -152,7 +152,7 @@ function ShopContent() {
   const promoteProductId = searchParams.get("promoteProductId");
   const promoteAuctionId = searchParams.get("promoteAuctionId");
 
-  const { isLoggedIn, token, user } = useAuth();
+  const { isLoggedIn, isLoading, token, user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const canCreateListing = hasSellerConsoleAccess(user) && !isAdmin;
   const effectiveSellerId = getEffectiveSellerId(user);
@@ -191,12 +191,19 @@ function ShopContent() {
   );
 
   useEffect(() => {
+    if (!isLoading && !isLoggedIn) {
+      router.replace("/login");
+    }
+  }, [isLoading, isLoggedIn, router]);
+
+  useEffect(() => {
     if (!promoteProductId && !promoteAuctionId) return;
     const t = window.setTimeout(() => setIsCreateStoryOpen(true), 0);
     return () => window.clearTimeout(t);
   }, [promoteAuctionId, promoteProductId]);
 
   const loadStories = useCallback(async () => {
+    if (!isLoggedIn) return;
     try {
       const res = await apiFetch<{ data?: StoryAuthorGroup[] }>("/api/stories", {
         token,
@@ -207,16 +214,17 @@ function ShopContent() {
     } finally {
       setStoriesLoading(false);
     }
-  }, [token]);
+  }, [isLoggedIn, token]);
 
   useEffect(() => {
+    if (!isLoggedIn) return;
     const t = window.setTimeout(() => {
       void loadStories();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [loadStories]);
+  }, [isLoggedIn, loadStories]);
 
-  useSellerSync(loadStories, true);
+  useSellerSync(loadStories, isLoggedIn);
 
   const handleStoryViewedLocal = useCallback((storyId: string) => {
     setStoryGroups((prev) =>
@@ -255,6 +263,7 @@ function ShopContent() {
   );
 
   const loadCatalog = useCallback(() => {
+    if (!isLoggedIn) return;
     Promise.allSettled([
       productsApi.list({
         limit: 100,
@@ -294,11 +303,22 @@ function ShopContent() {
   }, [filterSellerId, isLoggedIn, searchQ]);
 
   useEffect(() => {
+    if (!isLoggedIn) return;
     const t = window.setTimeout(loadCatalog, 0);
     return () => window.clearTimeout(t);
-  }, [loadCatalog]);
+  }, [isLoggedIn, loadCatalog]);
 
-  useSellerSync(loadCatalog, true);
+  useSellerSync(loadCatalog, isLoggedIn);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadCatalog();
+      }
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [isLoggedIn, loadCatalog]);
 
   const hasHeldItems = useMemo(() => items.some((it) => Boolean(it.hold?.expiresAt)), [items]);
   useEffect(() => {
@@ -441,10 +461,10 @@ function ShopContent() {
           prev.map((x) =>
             x.id === item.id
               ? {
-                  ...x,
-                  badge: "held",
-                  hold: { expiresAt: res.data.expiresAt, heldByMe: true },
-                }
+                ...x,
+                badge: "held",
+                hold: { expiresAt: res.data.expiresAt, heldByMe: true },
+              }
               : x
           )
         );
@@ -461,15 +481,15 @@ function ShopContent() {
             prev.map((x) =>
               x.id === item.id
                 ? {
-                    ...x,
-                    badge:
-                      refreshed.data.availabilityStatus === "held"
-                        ? "held"
-                        : refreshed.data.status === "SOLD"
+                  ...x,
+                  badge:
+                    refreshed.data.availabilityStatus === "held"
+                      ? "held"
+                      : refreshed.data.status === "SOLD"
                         ? "sold"
                         : "available",
-                    hold: refreshed.data.hold ?? null,
-                  }
+                  hold: refreshed.data.hold ?? null,
+                }
                 : x
             )
           );
@@ -652,6 +672,38 @@ function ShopContent() {
   const firstBatch = displayedItems.slice(0, 8);
   const secondBatch = displayedItems.slice(8);
 
+  if (isLoading || !isLoggedIn) {
+    return (
+      <div className="bg-[#fff8f5] text-[#231a11] font-body-md antialiased min-h-screen flex flex-col">
+        <Navbar />
+        <main className="flex-grow flex items-center justify-center px-6 py-16">
+          <div className="max-w-md w-full bg-white rounded-2xl border border-[#dbc1b9]/50 p-8 text-center space-y-4 shadow-sm">
+            <span className="material-symbols-outlined text-[40px] text-[#974226]">lock</span>
+            <h1 className="text-xl font-bold text-[#231a11]">Vui lòng đăng nhập để xem Feed</h1>
+            <p className="text-sm text-[#655d52]">
+              Tính năng xem bảng tin và khám phá sản phẩm chỉ dành cho thành viên đã đăng nhập REWORE.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Link
+                href="/login"
+                className="px-5 py-2.5 rounded-full bg-[#974226] text-white text-xs font-bold hover:bg-[#b65a3c] transition-colors"
+              >
+                Đăng nhập
+              </Link>
+              <Link
+                href="/register"
+                className="px-5 py-2.5 rounded-full border border-[#dbc1b9] text-[#231a11] text-xs font-bold hover:bg-[#fff8f5] transition-colors"
+              >
+                Đăng ký
+              </Link>
+            </div>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   return (
     <div className="bg-[#fff8f5] text-[#231a11] font-body-md antialiased min-h-screen flex flex-col selection:bg-[#ffdbd0] selection:text-[#3a0b00]">
       {/* Top App Bar Navigation */}
@@ -672,7 +724,7 @@ function ShopContent() {
       )}
 
       {/* MAIN CONTENT CANVAS (1200px Max) */}
-      <main className="flex-grow w-full max-w-[1280px] mx-auto px-5 md:px-12 py-6">
+      <main className="flex-grow w-full max-w-[1280px] mx-auto px-5 md:px-12 pt-4 pb-8">
         {/* STORIES & DROPS RAIL */}
         <StoryBar
           groups={storyGroups}
@@ -699,32 +751,18 @@ function ShopContent() {
           </div>
         )}
 
-        {/* EDITORIAL PAGE HEADER + INLINE ESCROW PROVENANCE */}
-        <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 pt-1 border-b border-[#231a11]/[0.07]">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <h1 className="font-display-lg text-3xl sm:text-[42px] text-[#231a11] tracking-[-0.025em] leading-[1.08] font-bold">
-                Đồ 2hand mới đăng
-              </h1>
-              <span className="tabular-nums text-xs font-semibold text-[#88726c]">
-                {filteredItems.length} món tuyển chọn
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#55433d]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4b25]">
-                <span className="material-symbols-outlined text-[15px] text-[#556138]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  verified_user
-                </span>
-                100% Escrow bảo đảm
-              </span>
-              <span className="text-[#dbc1b9]">·</span>
-              <span>Kiểm định mô tả thật</span>
-              <span className="text-[#dbc1b9]">·</span>
-              <span>Mỗi món chỉ có một chiếc</span>
-            </div>
+        {/* PAGE HEADER */}
+        <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 pt-0.5 border-b border-[#231a11]/[0.07]">
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h1 className="font-[family-name:var(--font-manrope)] text-xl sm:text-2xl text-[#231a11] tracking-tight font-bold">
+              Đồ 2hand mới đăng
+            </h1>
+            <span className="tabular-nums text-xs font-medium text-[#88726c]">
+              {filteredItems.length} món
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Feed vs Grid View Toggle */}
             <div className="inline-flex items-center rounded-full bg-[#f8e5d6]/80 border border-[#231a11]/[0.08] p-0.5">
               <button
@@ -734,7 +772,7 @@ function ShopContent() {
                   ? "bg-[#231a11] text-[#fff8f5] shadow-xs"
                   : "text-[#55433d] hover:text-[#231a11]"
                   }`}
-                title="Xem dạng feed dọc giống Instagram"
+                title="Xem dạng feed dọc"
               >
                 <span className="material-symbols-outlined text-[15px]">view_agenda</span>
                 <span>Feed dọc</span>
@@ -765,36 +803,28 @@ function ShopContent() {
 
             <Link
               href="/auctions"
-              className="px-4 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#fff1e8] hover:bg-[#feeadc] border border-[#974226]/20 text-[#974226] rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[15px]">gavel</span>
               <span>Live Auctions</span>
-              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
             </Link>
 
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="sort-select"
-                className="font-label-sm text-[11px] text-[#88726c] tracking-wider uppercase font-semibold"
+            <div className="relative">
+              <select
+                id="sort-select"
+                aria-label="Sắp xếp"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-8 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
               >
-                Sắp xếp
-              </label>
-              <div className="relative">
-                <select
-                  id="sort-select"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="appearance-none bg-white border border-[#231a11]/12 text-[#231a11] text-xs font-semibold py-2 pl-3.5 pr-9 rounded-full hover:border-[#231a11]/30 focus:border-[#974226] focus:ring-0 cursor-pointer transition-colors"
-                >
-                  <option value="newest">Mới đăng</option>
-                  <option value="low-to-high">Giá: thấp đến cao</option>
-                  <option value="high-to-low">Giá: cao đến thấp</option>
-                  <option value="ending-soon">Sắp kết thúc</option>
-                </select>
-                <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
-                  expand_more
-                </span>
-              </div>
+                <option value="newest">Mới đăng</option>
+                <option value="low-to-high">Giá: thấp đến cao</option>
+                <option value="high-to-low">Giá: cao đến thấp</option>
+                <option value="ending-soon">Sắp kết thúc</option>
+              </select>
+              <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#88726c] text-base">
+                expand_more
+              </span>
             </div>
           </div>
         </section>
@@ -1109,6 +1139,10 @@ function ShopContent() {
                   item={item}
                   onToggleWishlist={() => toggleWishlist(item)}
                   onAddToCart={() => handleAddToCart(item)}
+                  onHoldToggle={() => void handleHoldToggle(item)}
+                  holdBusy={Boolean(item.apiId && holdBusyId === item.apiId)}
+                  onChatSeller={() => void handleChatSeller(item)}
+                  nowMs={nowMs}
                   inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
                   cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
                   isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
@@ -1136,12 +1170,12 @@ function ShopContent() {
                     Đồ si tuyển mỗi tuần
                   </div>
 
-                  <h2 className="font-display-lg text-2xl sm:text-4xl text-white tracking-tight leading-tight font-bold">
+                  <h2 className="font-[family-name:var(--font-manrope)] text-2xl sm:text-3xl text-white tracking-tight leading-tight font-bold">
                     Áo khoác, quần jean và giày 2hand giá từ 100K
                   </h2>
 
-                  <p className="font-body-md text-[#ffeee1]/90 text-sm sm:text-base leading-relaxed max-w-md">
-                    Mỗi món chỉ có một chiếc, mô tả rõ tình trạng thật. Tiền được sàn giữ đến khi bạn nhận hàng.
+                  <p className="font-body-md text-[#ffeee1]/90 text-sm leading-relaxed max-w-md">
+                    Đồ 2hand chọn lọc, giữ hàng 1 giờ và thanh toán an toàn.
                   </p>
 
                   <div className="pt-2 flex items-center gap-4 flex-wrap">
@@ -1174,6 +1208,10 @@ function ShopContent() {
                     item={item}
                     onToggleWishlist={() => toggleWishlist(item)}
                     onAddToCart={() => handleAddToCart(item)}
+                    onHoldToggle={() => void handleHoldToggle(item)}
+                    holdBusy={Boolean(item.apiId && holdBusyId === item.apiId)}
+                    onChatSeller={() => void handleChatSeller(item)}
+                    nowMs={nowMs}
                     inCart={Boolean(item.apiId && cartIds.includes(item.apiId))}
                     cartBusy={Boolean(item.apiId && cartBusyId === item.apiId)}
                     isOwnPost={Boolean(effectiveSellerId && item.sellerId === effectiveSellerId)}
@@ -1276,6 +1314,10 @@ function ProductCard({
   item,
   onToggleWishlist,
   onAddToCart,
+  onHoldToggle,
+  holdBusy = false,
+  onChatSeller,
+  nowMs,
   inCart,
   cartBusy,
   isOwnPost = false,
@@ -1284,6 +1326,10 @@ function ProductCard({
   item: ShopItem;
   onToggleWishlist: () => void;
   onAddToCart: () => void;
+  onHoldToggle?: () => void;
+  holdBusy?: boolean;
+  onChatSeller?: () => void;
+  nowMs?: number;
   inCart: boolean;
   cartBusy: boolean;
   isOwnPost?: boolean;
@@ -1294,6 +1340,14 @@ function ProductCard({
   const isHeld = item.badge === "held";
   const isAuction = item.badge === "auction";
   const isUpcoming = item.badge === "upcoming";
+  const holdSecondsLeft =
+    isHeld && item.hold?.expiresAt && nowMs !== undefined
+      ? Math.max(0, Math.floor((new Date(item.hold.expiresAt).getTime() - nowMs) / 1000))
+      : 0;
+  const holdMmSs =
+    holdSecondsLeft > 0
+      ? `${String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:${String(holdSecondsLeft % 60).padStart(2, "0")}`
+      : "";
 
   const productUrl = item.apiId ? `/products/${item.apiId}` : `/products/${item.id}`;
 
@@ -1324,8 +1378,8 @@ function ProductCard({
 
         {/* Minimal Top-Left Status Badges */}
         {isHeld && (
-          <div className="absolute top-3 left-3 bg-[#b65a3c]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
-            {item.badgeLabel || "ĐANG GIỮ"}
+          <div className="tabular-nums absolute top-3 left-3 bg-[#b65a3c]/95 backdrop-blur-xs text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase">
+            {holdMmSs ? `Đang giữ · ${holdMmSs}` : item.badgeLabel || "ĐANG GIỮ"}
           </div>
         )}
         {isAuction && (
@@ -1423,13 +1477,36 @@ function ProductCard({
               <span>{item.isWishlist ? "Đã đặt nhắc · Đã lưu" : "Nhắc nhở mở bán"}</span>
             </button>
           ) : isHeld ? (
-            <button
-              disabled
-              className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">lock_clock</span>
-              <span>Đang được giữ 1h</span>
-            </button>
+            item.hold?.heldByMe ? (
+              <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                {onHoldToggle && (
+                  <button
+                    type="button"
+                    disabled={holdBusy}
+                    onClick={onHoldToggle}
+                    className="flex-1 py-2.5 bg-white/95 text-[#55433d] border border-[#dbc1b9] rounded-full text-[11px] font-semibold tabular-nums shadow-md hover:bg-[#feeadc] disabled:opacity-60"
+                  >
+                    {holdBusy ? "Đang xử lý..." : holdMmSs ? `Huỷ giữ · ${holdMmSs}` : "Huỷ giữ"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => (onChatSeller ? onChatSeller() : router.push(productUrl))}
+                  className="flex-1 py-2.5 bg-[#974226] text-white rounded-full text-[11px] font-semibold shadow-md hover:bg-[#7a3320]"
+                >
+                  Mua ngay
+                </button>
+              </div>
+            ) : (
+              <button
+                disabled
+                onClick={(e) => e.stopPropagation()}
+                className="w-full py-2.5 bg-[#231a11]/75 backdrop-blur-md text-white rounded-full text-xs font-semibold tabular-nums shadow-md cursor-not-allowed flex items-center justify-center gap-1.5"
+              >
+                <span className="material-symbols-outlined text-[16px]">lock_clock</span>
+                <span>{holdMmSs ? `Đang có người giữ · ${holdMmSs}` : "Đang có người giữ"}</span>
+              </button>
+            )
           ) : (
             <button
               disabled={cartBusy}

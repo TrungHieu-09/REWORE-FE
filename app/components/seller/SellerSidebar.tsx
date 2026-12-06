@@ -16,6 +16,7 @@ const navItems = [
   { icon: "account_balance_wallet", label: "Ví của tôi", href: "/seller/wallet" },
   { icon: "gavel", label: "Auctions", href: "/seller/auctions", key: "auctions" },
   { icon: "description", label: "Reports", href: "/seller/reports" },
+  { icon: "reviews", label: "Đánh giá dự án", href: "/seller/feedback" },
   { icon: "workspace_premium", label: "Premium", href: "/seller/premium" },
   { icon: "settings", label: "Settings", href: "/seller/settings" },
 ];

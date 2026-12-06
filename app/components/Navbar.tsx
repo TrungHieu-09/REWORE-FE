@@ -198,10 +198,20 @@ export default function Navbar() {
                   >
                     Yêu thích
                   </Link>
+                  <Link
+                    href="/profile"
+                    className={`transition-colors font-label-md text-sm font-semibold pb-1 ${
+                      isActive("/profile")
+                        ? "text-[#974226] border-b-2 border-[#974226]"
+                        : "text-[#55433d] hover:text-[#231a11]"
+                    }`}
+                  >
+                    User Dashboard
+                  </Link>
                 </>
               )
             ) : (
-              // Guest links: How it Works & Trust first, followed by highlighted Discover feature
+              // Guest links: How it Works & Trust only (Khám phá hidden when logged out)
               <>
                 <Link
                   href="/#how-it-works"
@@ -214,13 +224,6 @@ export default function Navbar() {
                   className="transition-colors font-label-md text-sm font-semibold pb-1 text-[#55433d] hover:text-[#231a11]"
                 >
                   An toàn khi mua
-                </Link>
-                <Link
-                  href="/shop"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#feeadc] text-[#974226] hover:bg-[#f8e5d6] border border-[#dbc1b9]/50 font-label-md text-sm font-bold transition-all shadow-xs hover:scale-102"
-                >
-                  <span className="material-symbols-outlined text-[17px]">explore</span>
-                  <span>Khám phá</span>
                 </Link>
               </>
             )}
@@ -654,14 +657,6 @@ export default function Navbar() {
                   className="block text-sm font-semibold py-1.5 text-[#55433d] hover:text-[#231a11]"
                 >
                   An toàn khi mua
-                </Link>
-                <Link
-                  href="/shop"
-                  onClick={() => setMobileOpen(false)}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 my-1 rounded-full bg-[#feeadc] text-[#974226] text-sm font-bold border border-[#dbc1b9]/50"
-                >
-                  <span className="material-symbols-outlined text-[17px]">explore</span>
-                  <span>Khám phá</span>
                 </Link>
 
                 <div className="pt-3 border-t border-[#dbc1b9]/30 flex gap-2">

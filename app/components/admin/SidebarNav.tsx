@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type CountKey = "pendingSellers" | "openReports";
+type CountKey = "pendingSellers" | "openReports" | "unreadMessages" | "newFeedback";
 type AdminNavItem = {
   href: string;
   icon: string;
@@ -14,11 +14,13 @@ type AdminNavItem = {
 const ITEMS: AdminNavItem[] = [
   { href: "/admin", icon: "space_dashboard", label: "Dashboard" },
   { href: "/admin/sellers", icon: "verified_user", label: "Người bán", countKey: "pendingSellers" },
+  { href: "/admin/messages", icon: "chat", label: "Tin nhắn", countKey: "unreadMessages" },
   { href: "/admin/payments", icon: "account_balance_wallet", label: "Thanh toán" },
   { href: "/admin/users", icon: "group", label: "Người dùng" },
   { href: "/admin/products", icon: "styler", label: "Sản phẩm" },
   { href: "/admin/browse", icon: "storefront", label: "Xem chợ" },
   { href: "/admin/reports", icon: "flag", label: "Báo cáo", countKey: "openReports" },
+  { href: "/admin/feedback", icon: "reviews", label: "Đánh giá dự án", countKey: "newFeedback" },
   { href: "/admin/orders", icon: "receipt_long", label: "Đơn hàng" },
   { href: "/admin/settings", icon: "settings", label: "Cài đặt" },
 ];
@@ -26,12 +28,16 @@ const ITEMS: AdminNavItem[] = [
 export function SidebarNav({
   pendingSellers,
   openReports,
+  unreadMessages = 0,
+  newFeedback = 0,
 }: {
   pendingSellers: number;
   openReports: number;
+  unreadMessages?: number;
+  newFeedback?: number;
 }) {
   const pathname = usePathname();
-  const counts = { pendingSellers, openReports };
+  const counts = { pendingSellers, openReports, unreadMessages, newFeedback };
 
   return (
     <aside className="admin-sidebar sp-sidebar">

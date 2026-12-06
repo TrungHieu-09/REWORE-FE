@@ -130,6 +130,7 @@ export default function NewSellerProductPage() {
   const validate = () => {
     const nextErrors: FieldErrors = {};
     if (form.title.trim().length < 3) nextErrors.title = "Tên sản phẩm tối thiểu 3 ký tự.";
+    if (form.description.trim().length < 10) nextErrors.description = "Mô tả tối thiểu 10 ký tự.";
     if (parsePrice(form.price) <= 0) nextErrors.price = "Giá phải là số dương.";
     if (!form.category.trim()) nextErrors.category = "Chọn loại đồ.";
     if (!form.condition) nextErrors.condition = "Chọn tình trạng sản phẩm.";
@@ -341,7 +342,7 @@ export default function NewSellerProductPage() {
                     {form.price && <em>{formatVndInput(form.price)} ₫</em>}
                     {form.price && parsePrice(form.price) > 0 && (
                       <em>
-                        Phí sàn {feeRate}% = {formatVndInput(String(Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫ trừ từ ví khi đăng bán (Ví của tôi)
+                        Phí sàn {feeRate}% = {formatVndInput(String(Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫ · Bạn nhận ≈ {formatVndInput(String(parsePrice(form.price) - Math.round((parsePrice(form.price) * feeRate) / 100)))} ₫
                       </em>
                     )}
                     {errors.price && <small>{errors.price}</small>}
