@@ -388,9 +388,26 @@ export type ConversationSummary = {
 
 export type ChatMessage = { id: string; senderId: string; senderType?: "buyer" | "seller"; body: string; createdAt: string };
 
+export type WalletTopupRequest = {
+  id: string;
+  amount: number;
+  transferCode: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  note: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+};
+
+export type ConversationWalletRequests = {
+  topups: WalletTopupRequest[];
+  withdrawals: (WalletWithdrawal & { qrUrl: string; bankCode: string; transferMemo: string })[];
+};
+
 export type ConversationDetail = {
   conversation: { id: string; role: "buyer" | "seller"; otherUser: ChatPartner; product: ConversationSummary["product"] };
   messages: ChatMessage[];
+  walletRequests?: ConversationWalletRequests | null;
 };
 
 export type PaymentInfo = {
@@ -433,10 +450,23 @@ export type WalletWithdrawal = {
 };
 
 export type AdminWithdrawal = WalletWithdrawal & {
-  user: { id: string; name: string; email: string; sellerProfile?: { shopName: string } | null };
+  user: { id: string; name: string; email: string; role?: string; sellerProfile?: { shopName: string } | null };
   qrUrl?: string;
   bankCode?: string;
   transferMemo?: string;
+  conversationId?: string | null;
+};
+
+export type AdminTopupRequest = WalletTopupRequest & {
+  conversationId?: string | null;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    role?: string;
+    walletBalance?: number;
+    sellerProfile?: { shopName: string } | null;
+  };
 };
 
 export type WalletInfo = {
@@ -447,8 +477,10 @@ export type WalletInfo = {
   feePercent: number;
   minTopup: number;
   minWithdraw: number;
+  adminConversationId?: string | null;
   withdrawBank: { configured: boolean; bankName: string; accountNumber: string; accountName: string };
   withdrawals: WalletWithdrawal[];
+  topupRequests?: WalletTopupRequest[];
   transactions: WalletTransaction[];
   topup: {
     configured: boolean;
@@ -964,6 +996,11 @@ export const conversationsApi = {
       auth: true,
       body: JSON.stringify(payload),
     }),
+  startAdminSupport: () =>
+    apiRequest<ApiItemResponse<{ id: string }>>("/api/conversations/admin-support", {
+      method: "POST",
+      auth: true,
+    }),
   list: () => apiRequest<ApiItemResponse<ConversationSummary[]>>("/api/conversations", { auth: true }),
   unreadCount: () => apiRequest<ApiItemResponse<{ unread: number }>>("/api/conversations/unread-count", { auth: true }),
   messages: (id: string, after?: string) =>
@@ -998,13 +1035,28 @@ export const notificationsApi = {
 export const walletApi = {
   get: (amount?: number) =>
     apiRequest<ApiItemResponse<WalletInfo>>(`/api/wallet${amount ? `?amount=${amount}` : ""}`, { auth: true }),
-  balance: () => apiRequest<ApiItemResponse<{ balance: number }>>("/api/wallet/balance", { auth: true }),
-  withdraw: (amount: number, bank?: { bankName: string; accountNumber: string; accountName: string }) =>
-    apiRequest<ApiItemResponse<WalletWithdrawal> & { message: string }>("/api/wallet/withdrawals", {
-      method: "POST",
+  balance: () =>
+    apiRequest<ApiItemResponse<{ balance: number; locked?: number; available?: number }>>("/api/wallet/balance", {
       auth: true,
-      body: JSON.stringify({ amount, ...(bank ?? {}) }),
     }),
+  requestTopup: (amount: number, note?: string) =>
+    apiRequest<ApiItemResponse<WalletTopupRequest> & { message: string; conversationId?: string | null }>(
+      "/api/wallet/topup-requests",
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ amount, note }),
+      }
+    ),
+  withdraw: (amount: number, bank?: { bankName: string; accountNumber: string; accountName: string }) =>
+    apiRequest<ApiItemResponse<WalletWithdrawal> & { message: string; conversationId?: string | null }>(
+      "/api/wallet/withdrawals",
+      {
+        method: "POST",
+        auth: true,
+        body: JSON.stringify({ amount, ...(bank ?? {}) }),
+      }
+    ),
 };
 
 export const ordersApi = {
@@ -1411,15 +1463,36 @@ export const adminApi = {
       auth: true,
       body: JSON.stringify(payload),
     }),
+  topupRequests: (status?: "PENDING" | "APPROVED" | "REJECTED") =>
+    apiRequest<ApiItemResponse<AdminTopupRequest[]>>(
+      `/api/admin/topup-requests${status ? `?status=${status}` : ""}`,
+      { auth: true }
+    ),
+  approveTopup: (id: string) =>
+    apiRequest<ApiItemResponse<WalletTopupRequest & { balanceAfter: number }> & { message: string }>(
+      `/api/admin/topup-requests/${id}/approve`,
+      { method: "POST", auth: true }
+    ),
+  rejectTopup: (id: string, reason: string) =>
+    apiRequest<ApiItemResponse<WalletTopupRequest> & { message: string }>(
+      `/api/admin/topup-requests/${id}/reject`,
+      { method: "POST", auth: true, body: JSON.stringify({ reason }) }
+    ),
   withdrawals: () => apiRequest<ApiItemResponse<AdminWithdrawal[]>>("/api/admin/withdrawals", { auth: true }),
   completeWithdrawal: (id: string) =>
-    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/complete`, { method: "PATCH", auth: true }),
+    apiRequest<{ success: true; message: string; data?: WalletWithdrawal & { conversationId?: string | null } }>(
+      `/api/admin/withdrawals/${id}/complete`,
+      { method: "PATCH", auth: true }
+    ),
   rejectWithdrawal: (id: string, reason: string) =>
-    apiRequest<{ success: true; message: string }>(`/api/admin/withdrawals/${id}/reject`, {
-      method: "PATCH",
-      auth: true,
-      body: JSON.stringify({ reason }),
-    }),
+    apiRequest<{ success: true; message: string; data?: WalletWithdrawal & { conversationId?: string | null } }>(
+      `/api/admin/withdrawals/${id}/reject`,
+      {
+        method: "PATCH",
+        auth: true,
+        body: JSON.stringify({ reason }),
+      }
+    ),
   updateUser: (id: string, payload: { name?: string; email?: string; phone?: string; address?: string; password?: string }) =>
     apiRequest<ApiItemResponse<User> & { message: string }>(`/api/admin/users/${id}`, { method: "PATCH", auth: true, body: JSON.stringify(payload) }),
   deleteUser: (id: string) =>

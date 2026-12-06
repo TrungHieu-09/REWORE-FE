@@ -16,9 +16,9 @@ export default function AdminMessagesPage() {
     >
       <header className="admin-page-head">
         <div>
-          <h1 className="admin-page-title">Tin nhắn hỗ trợ Seller</h1>
+          <h1 className="admin-page-title">Tin nhắn hỗ trợ &amp; Ví</h1>
           <p className="admin-page-sub">
-            Theo dõi báo cáo chuyển khoản gói Premium từ Shop và phản hồi ngay sau khi kích hoạt.
+            Kiểm tra báo cáo nạp ví, quét QR rút tiền và xác nhận trực tiếp hoặc phản hồi với thành viên / Shop.
           </p>
         </div>
       </header>

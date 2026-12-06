@@ -7,11 +7,13 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
 import {
   ApiError,
+  adminApi,
   apiAssetUrl,
   conversationsApi,
   type ChatMessage,
   type ConversationDetail,
   type ConversationSummary,
+  type ConversationWalletRequests,
 } from "../../lib/api";
 import { notifySellerDataChanged, useSellerSync } from "../../lib/seller-sync";
 
@@ -39,6 +41,20 @@ const AVAILABILITY_LABEL: Record<string, string> = {
   sold: "Đã bán",
   upcoming_drop: "Sắp mở bán",
 };
+
+const WALLET_MARKER_RE = /^\[(TOPUP_REQ|WITHDRAW_REQ):([^\]]+)\]\r?\n?/;
+
+const parseWalletMarker = (body: string) => {
+  const match = WALLET_MARKER_RE.exec(body);
+  if (!match) return { kind: null as null, reqId: "", displayBody: body };
+  return {
+    kind: match[1] as "TOPUP_REQ" | "WITHDRAW_REQ",
+    reqId: match[2],
+    displayBody: body.slice(match[0].length),
+  };
+};
+
+const stripWalletMarker = (body: string) => body.replace(WALLET_MARKER_RE, "");
 
 type RoleFilter = "all" | "seller" | "buyer";
 
@@ -88,11 +104,15 @@ export default function MessagingWorkspace({
     id: string;
     detail: ConversationDetail["conversation"] | null;
     messages: ChatMessage[];
+    walletRequests: ConversationWalletRequests | null;
     error: string;
   } | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [startingAdminChat, setStartingAdminChat] = useState(false);
+  const [walletBusyId, setWalletBusyId] = useState("");
+  const [rejectDraft, setRejectDraft] = useState<{ id: string; kind: "TOPUP" | "WITHDRAW"; reason: string } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastTimeRef = useRef<string | undefined>(undefined);
 
@@ -140,6 +160,12 @@ export default function MessagingWorkspace({
             messages: initial
               ? incoming
               : [...prevMessages, ...incoming.filter((m) => !known.has(m.id))],
+            walletRequests:
+              res.data.walletRequests !== undefined
+                ? res.data.walletRequests
+                : prev?.id === activeId
+                ? prev.walletRequests
+                : null,
             error: "",
           };
         });
@@ -153,6 +179,7 @@ export default function MessagingWorkspace({
             id: activeId,
             detail: null,
             messages: [],
+            walletRequests: null,
             error: err instanceof ApiError ? err.message : "Không mở được cuộc trò chuyện.",
           });
         }
@@ -170,8 +197,68 @@ export default function MessagingWorkspace({
   const currentThread = activeId && loadedThread?.id === activeId ? loadedThread : null;
   const detail = currentThread?.detail ?? null;
   const messages = useMemo(() => currentThread?.messages ?? [], [currentThread]);
+  const walletRequests = currentThread?.walletRequests ?? null;
   const chatLoading = Boolean(activeId && loadedThread?.id !== activeId);
   const error = sendError || currentThread?.error || "";
+
+  const refreshActiveThread = useCallback(async () => {
+    if (!activeId) return;
+    const res = await conversationsApi.messages(activeId, lastTimeRef.current);
+    const incoming = res.data.messages;
+    if (incoming.length > 0) {
+      lastTimeRef.current = incoming[incoming.length - 1].createdAt;
+    }
+    setLoadedThread((prev) => {
+      const prevMessages = prev?.id === activeId ? prev.messages : [];
+      const known = new Set(prevMessages.map((m) => m.id));
+      return {
+        id: activeId,
+        detail: res.data.conversation,
+        messages: [...prevMessages, ...incoming.filter((m) => !known.has(m.id))],
+        walletRequests: res.data.walletRequests !== undefined ? res.data.walletRequests : prev?.walletRequests ?? null,
+        error: "",
+      };
+    });
+    loadList();
+    notifySellerDataChanged();
+  }, [activeId, loadList]);
+
+  const startAdminChat = async () => {
+    if (startingAdminChat) return;
+    setStartingAdminChat(true);
+    setSendError("");
+    try {
+      const res = await conversationsApi.startAdminSupport();
+      loadList();
+      router.push(`${basePath}?c=${encodeURIComponent(res.data.id)}`);
+    } catch (err) {
+      setSendError(err instanceof ApiError ? err.message : "Không thể mở đoạn chat với Admin.");
+    } finally {
+      setStartingAdminChat(false);
+    }
+  };
+
+  const handleWalletAction = async (
+    action: "APPROVE_TOPUP" | "REJECT_TOPUP" | "COMPLETE_WITHDRAW" | "REJECT_WITHDRAW",
+    reqId: string,
+    reason?: string
+  ) => {
+    if (walletBusyId) return;
+    setWalletBusyId(reqId);
+    setSendError("");
+    try {
+      if (action === "APPROVE_TOPUP") await adminApi.approveTopup(reqId);
+      if (action === "REJECT_TOPUP") await adminApi.rejectTopup(reqId, reason?.trim() || "Chưa nhận được chuyển khoản");
+      if (action === "COMPLETE_WITHDRAW") await adminApi.completeWithdrawal(reqId);
+      if (action === "REJECT_WITHDRAW") await adminApi.rejectWithdrawal(reqId, reason?.trim() || "Thông tin tài khoản chưa chính xác");
+      setRejectDraft(null);
+      await refreshActiveThread();
+    } catch (err) {
+      setSendError(err instanceof ApiError ? err.message : "Không thể xử lý yêu cầu ví.");
+    } finally {
+      setWalletBusyId("");
+    }
+  };
 
   // If seller opens a thread started from buyer side (or vice-versa), auto-reveal matching filter tab.
   const effectiveFilter = useMemo<RoleFilter>(() => {
@@ -240,10 +327,10 @@ export default function MessagingWorkspace({
 
   const emptyHint =
     variant === "admin"
-      ? "Chưa có tin nhắn nào giữa Admin và Seller. Khi Shop báo cáo chuyển khoản nâng cấp gói Premium, thông báo sẽ tự động hiện tại đây."
+      ? "Chưa có tin nhắn hỗ trợ nào. Yêu cầu nạp ví, rút tiền hoặc nâng cấp Premium của User và Shop sẽ tự động gửi vào đây để bạn xác nhận."
       : variant === "seller" || effectiveFilter === "seller" || isSellerAccount
       ? "Chưa có tin nhắn nào giữa shop và khách hàng. Khi người mua bấm \"Nhắn tin cho shop\" trên sản phẩm hay đơn hàng (hoặc khi bạn nhắn cho khách từ Quản lý đơn hàng), cuộc trò chuyện sẽ hiện tại đây."
-      : "Chưa có cuộc trò chuyện nào. Mở một sản phẩm và bấm \"Nhắn tin cho shop\" để bắt đầu.";
+      : "Chưa có cuộc trò chuyện nào. Mở một sản phẩm và bấm \"Nhắn tin cho shop\" để bắt đầu hoặc chat trực tiếp với Admin.";
 
   return (
     <div
@@ -254,35 +341,48 @@ export default function MessagingWorkspace({
         <div className="px-5 py-4 border-b border-[#f2dfd1] space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="font-[family-name:var(--font-playfair)] text-xl font-bold text-[#231a11]">
-              {variant === "admin" ? "Tin nhắn Seller" : variant === "seller" ? "Tin nhắn Shop" : "Tin nhắn"}
+              {variant === "admin" ? "Tin nhắn & Ví" : variant === "seller" ? "Tin nhắn Shop" : "Tin nhắn"}
             </h1>
-            {variant === "storefront" && isSellerAccount && (
-              <Link
-                href="/seller/messages"
-                className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
-              >
-                <span>Kênh Shop</span>
-                <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-              </Link>
-            )}
-            {variant === "seller" && (
-              <Link
-                href="/seller/orders"
-                className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
-              >
-                <span>Đơn hàng</span>
-                <span className="material-symbols-outlined text-[14px]">receipt_long</span>
-              </Link>
-            )}
-            {variant === "admin" && (
-              <Link
-                href="/admin/sellers"
-                className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
-              >
-                <span>Người bán</span>
-                <span className="material-symbols-outlined text-[14px]">verified_user</span>
-              </Link>
-            )}
+            <div className="flex items-center gap-2.5">
+              {variant !== "admin" && (
+                <button
+                  type="button"
+                  disabled={startingAdminChat}
+                  onClick={() => void startAdminChat()}
+                  className="text-[11px] font-semibold text-[#556138] hover:underline inline-flex items-center gap-1"
+                >
+                  <span className="material-symbols-outlined text-[14px]">support_agent</span>
+                  <span>Chat Admin</span>
+                </button>
+              )}
+              {variant === "storefront" && isSellerAccount && (
+                <Link
+                  href="/seller/messages"
+                  className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Kênh Shop</span>
+                  <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                </Link>
+              )}
+              {variant === "seller" && (
+                <Link
+                  href="/seller/orders"
+                  className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Đơn hàng</span>
+                  <span className="material-symbols-outlined text-[14px]">receipt_long</span>
+                </Link>
+              )}
+              {variant === "admin" && (
+                <Link
+                  href="/admin/payments"
+                  className="text-[11px] font-semibold text-[#974226] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Nạp / Rút</span>
+                  <span className="material-symbols-outlined text-[14px]">account_balance_wallet</span>
+                </Link>
+              )}
+            </div>
           </div>
 
           {showRoleTabs && (
@@ -384,7 +484,9 @@ export default function MessagingWorkspace({
                         {conversation.otherUser.role === "ADMIN"
                           ? "Admin REWORE"
                           : variant === "admin"
-                          ? "Shop · Premium"
+                          ? conversation.otherUser.role === "SELLER"
+                            ? "Shop · Hỗ trợ & Ví"
+                            : "Thành viên · Ví"
                           : conversation.role === "seller"
                           ? "Khách hỏi shop"
                           : "Bạn hỏi shop"}
@@ -397,7 +499,7 @@ export default function MessagingWorkspace({
                     <div className="flex items-center justify-between gap-2 mt-0.5">
                       <p className="text-xs text-[#55433d] truncate">
                         {conversation.lastMessage
-                          ? `${isFromMe ? "Bạn: " : ""}${conversation.lastMessage.body}`
+                          ? `${isFromMe ? "Bạn: " : ""}${stripWalletMarker(conversation.lastMessage.body)}`
                           : "Chưa có tin nhắn"}
                       </p>
                       {conversation.unread > 0 && (
@@ -512,16 +614,31 @@ export default function MessagingWorkspace({
                 const mine = message.senderType
                   ? message.senderType === detail.role
                   : message.senderId === user?.id;
+                const parsed = parseWalletMarker(message.body);
+                const topupReq =
+                  parsed.kind === "TOPUP_REQ"
+                    ? walletRequests?.topups.find((t) => t.id === parsed.reqId) ?? null
+                    : null;
+                const withdrawReq =
+                  parsed.kind === "WITHDRAW_REQ"
+                    ? walletRequests?.withdrawals.find((w) => w.id === parsed.reqId) ?? null
+                    : null;
+                const isRequestBubble = parsed.displayBody.includes("[Yêu cầu ");
+                const rejectingThis =
+                  rejectDraft &&
+                  ((parsed.kind === "TOPUP_REQ" && rejectDraft.kind === "TOPUP" && rejectDraft.id === parsed.reqId) ||
+                    (parsed.kind === "WITHDRAW_REQ" && rejectDraft.kind === "WITHDRAW" && rejectDraft.id === parsed.reqId));
+
                 return (
-                  <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                  <div key={message.id} className={`flex flex-col gap-1.5 ${mine ? "items-end" : "items-start"}`}>
                     <div
-                      className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap break-words ${
+                      className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm whitespace-pre-wrap break-words ${
                         mine
                           ? "bg-[#974226] text-white rounded-br-md"
                           : "bg-[#f2dfd1]/70 text-[#231a11] rounded-bl-md"
                       }`}
                     >
-                      {message.body}
+                      {parsed.displayBody}
                       <span
                         className={`tabular-nums block text-[10px] mt-1 ${
                           mine ? "text-white/70" : "text-[#88726c]"
@@ -530,6 +647,173 @@ export default function MessagingWorkspace({
                         {formatTime(message.createdAt)}
                       </span>
                     </div>
+
+                    {isRequestBubble && topupReq && (
+                      <div className="max-w-[360px] w-full rounded-2xl border border-[#dbc1b9] bg-white p-3.5 shadow-sm text-xs space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#231a11]">Nạp ví {formatVnd(topupReq.amount)}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              topupReq.status === "APPROVED"
+                                ? "bg-[#e6efd2] text-[#3d4a22]"
+                                : topupReq.status === "REJECTED"
+                                ? "bg-[#ffdad6] text-[#93000a]"
+                                : "bg-[#fff2de] text-[#8b4c09]"
+                            }`}
+                          >
+                            {topupReq.status === "APPROVED"
+                              ? "Đã cộng ví"
+                              : topupReq.status === "REJECTED"
+                              ? "Đã từ chối"
+                              : "Chờ Admin xác nhận"}
+                          </span>
+                        </div>
+                        <p className="text-[#88726c]">
+                          Mã CK: <code className="font-mono font-bold text-[#974226]">{topupReq.transferCode}</code>
+                        </p>
+                        {variant === "admin" && topupReq.status === "PENDING" && (
+                          rejectingThis ? (
+                            <div className="space-y-2 pt-1">
+                              <input
+                                value={rejectDraft.reason}
+                                onChange={(e) => setRejectDraft({ ...rejectDraft, reason: e.target.value })}
+                                placeholder="Lý do từ chối..."
+                                className="w-full rounded-xl border border-[#dbc1b9] px-3 py-1.5 text-xs focus:border-[#974226] focus:outline-none"
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={walletBusyId === topupReq.id}
+                                  onClick={() => void handleWalletAction("REJECT_TOPUP", topupReq.id, rejectDraft.reason)}
+                                  className="flex-1 rounded-xl bg-[#93000a] py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                                >
+                                  Xác nhận từ chối
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRejectDraft(null)}
+                                  className="rounded-xl border border-[#dbc1b9] px-3 py-1.5 font-semibold text-[#55433d]"
+                                >
+                                  Huỷ
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={walletBusyId === topupReq.id}
+                                onClick={() => void handleWalletAction("APPROVE_TOPUP", topupReq.id)}
+                                className="flex-1 rounded-xl bg-[#556138] px-3 py-2 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                              >
+                                {walletBusyId === topupReq.id ? "Đang xử lý..." : "Đã nhận tiền · Cộng ví"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={walletBusyId === topupReq.id}
+                                onClick={() =>
+                                  setRejectDraft({
+                                    id: topupReq.id,
+                                    kind: "TOPUP",
+                                    reason: "Chưa nhận được chuyển khoản với đúng nội dung",
+                                  })
+                                }
+                                className="rounded-xl border border-[#dbc1b9] px-3 py-2 font-semibold text-[#93000a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    {isRequestBubble && withdrawReq && (
+                      <div className="max-w-[360px] w-full rounded-2xl border border-[#dbc1b9] bg-white p-3.5 shadow-sm text-xs space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#231a11]">Rút tiền {formatVnd(withdrawReq.amount)}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              withdrawReq.status === "COMPLETED"
+                                ? "bg-[#e6efd2] text-[#3d4a22]"
+                                : withdrawReq.status === "REJECTED"
+                                ? "bg-[#ffdad6] text-[#93000a]"
+                                : "bg-[#fff2de] text-[#8b4c09]"
+                            }`}
+                          >
+                            {withdrawReq.status === "COMPLETED"
+                              ? "Admin đã chuyển"
+                              : withdrawReq.status === "REJECTED"
+                              ? "Đã từ chối · Hoàn ví"
+                              : "Chờ Admin chuyển lại"}
+                          </span>
+                        </div>
+                        <p className="text-[#55433d]">
+                          {withdrawReq.bankName} · <strong className="font-mono">{withdrawReq.accountNumber}</strong> · {withdrawReq.accountName}
+                        </p>
+                        {variant === "admin" && withdrawReq.status === "PENDING" && withdrawReq.qrUrl && (
+                          <div className="rounded-xl bg-[#fff8f5] border border-[#f2dfd1] p-2.5 text-center space-y-1.5">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={withdrawReq.qrUrl} alt="VietQR trả tiền rút ví" className="mx-auto w-36 rounded-lg border border-[#f2dfd1] bg-white p-1" />
+                            <p className="text-[11px] text-[#88726c]">Quét QR chuyển khoản cho người dùng rồi bấm xác nhận bên dưới</p>
+                          </div>
+                        )}
+                        {variant === "admin" && withdrawReq.status === "PENDING" && (
+                          rejectingThis ? (
+                            <div className="space-y-2 pt-1">
+                              <input
+                                value={rejectDraft.reason}
+                                onChange={(e) => setRejectDraft({ ...rejectDraft, reason: e.target.value })}
+                                placeholder="Lý do từ chối..."
+                                className="w-full rounded-xl border border-[#dbc1b9] px-3 py-1.5 text-xs focus:border-[#974226] focus:outline-none"
+                              />
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  disabled={walletBusyId === withdrawReq.id}
+                                  onClick={() => void handleWalletAction("REJECT_WITHDRAW", withdrawReq.id, rejectDraft.reason)}
+                                  className="flex-1 rounded-xl bg-[#93000a] py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                                >
+                                  Xác nhận từ chối &amp; Hoàn ví
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRejectDraft(null)}
+                                  className="rounded-xl border border-[#dbc1b9] px-3 py-1.5 font-semibold text-[#55433d]"
+                                >
+                                  Huỷ
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={walletBusyId === withdrawReq.id}
+                                onClick={() => void handleWalletAction("COMPLETE_WITHDRAW", withdrawReq.id)}
+                                className="flex-1 rounded-xl bg-[#974226] px-3 py-2 font-semibold text-white hover:bg-[#b65a3c] disabled:opacity-50"
+                              >
+                                {walletBusyId === withdrawReq.id ? "Đang xử lý..." : "Đã chuyển lại tiền"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={walletBusyId === withdrawReq.id}
+                                onClick={() =>
+                                  setRejectDraft({
+                                    id: withdrawReq.id,
+                                    kind: "WITHDRAW",
+                                    reason: "Thông tin tài khoản ngân hàng chưa chính xác",
+                                  })
+                                }
+                                className="rounded-xl border border-[#dbc1b9] px-3 py-2 font-semibold text-[#93000a] hover:bg-[#ffdad6]/40 disabled:opacity-50"
+                              >
+                                Từ chối
+                              </button>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}

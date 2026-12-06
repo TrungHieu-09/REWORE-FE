@@ -288,10 +288,10 @@ function LiveAuctionContent() {
       if (err instanceof ApiError && err.status === 402) {
         // Chưa đủ tiền cọc trong ví: mở mã QR nạp đúng số còn thiếu, nạp xong tự ra giá lại.
         try {
-          const wallet = await walletApi.get();
-          const pct = wallet.data.depositPercent ?? 10;
+          const walletInfo = await walletApi.get();
+          const pct = walletInfo.data.depositPercent ?? 10;
           const need = pct >= 100 ? amount : Math.max(10000, Math.round((amount * pct) / 100));
-          setDeposit({ required: need + (wallet.data.locked ?? 0), amount });
+          setDeposit({ required: need, amount });
           setMessage(err.message);
           return;
         } catch {
@@ -328,7 +328,15 @@ function LiveAuctionContent() {
         </div>
       </div>
 
-      {message && <p className="mx-auto max-w-[1280px] px-5 md:px-12 pb-4 text-sm text-[#ba1a1a]">{message}</p>}
+      {message && (
+        <p
+          className={`mx-auto max-w-[1280px] px-5 md:px-12 pb-4 text-sm ${
+            message.includes("Ví đã được nạp") ? "text-[#3d4a22] font-semibold" : "text-[#ba1a1a]"
+          }`}
+        >
+          {message}
+        </p>
+      )}
 
       {!loading && !auction ? (
         <div className="mx-auto max-w-[720px] px-5 md:px-12 py-24 text-center">
@@ -460,7 +468,19 @@ function LiveAuctionContent() {
               {wallet.pct >= 100 ? "Số tiền ra giá" : `Tiền cọc ${wallet.pct}%`} ={" "}
               <strong>{fmt(wallet.pct >= 100 ? bidAmount || minBid : Math.max(10000, Math.round(((bidAmount || minBid) * wallet.pct) / 100)))}</strong>
               {" "}· Ví khả dụng <strong>{fmt(wallet.available)}</strong>.{" "}
-              <Link href="/wallet" style={{ color: "#974226", fontWeight: 600 }}>Nạp ví</Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = bidAmount || minBid;
+                  const need = wallet.pct >= 100 ? target : Math.max(10000, Math.round((target * wallet.pct) / 100));
+                  setDeposit({ required: need, amount: 0 });
+                }}
+                style={{ color: "#974226", fontWeight: 700, textDecoration: "underline", background: "none", border: "none", padding: 0, cursor: "pointer" }}
+              >
+                Nạp nhanh QR tại đây
+              </button>
+              {" · "}
+              <Link href="/wallet" style={{ color: "#88726c", fontWeight: 600 }}>Mở trang Ví</Link>
               {wallet.pct >= 100
                 ? " · Tiền nằm trong ví đến khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
                 : " · Cọc vẫn là tiền của bạn, chỉ mất nếu thắng mà không thanh toán."}
@@ -656,14 +676,24 @@ function LiveAuctionContent() {
       {deposit && (
         <TopupModal
           required={deposit.required}
-          reason="Cần có đủ số tiền ra giá trong Ví của tôi. Tiền được giữ tới khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
-          action="ra giá"
+          reason={
+            deposit.amount > 0
+              ? "Cần có đủ số tiền ra giá trong Ví của tôi. Tiền được giữ tới khi phiên kết thúc: thắng tự chuyển cho người bán, thua tự hoàn lại."
+              : "Nạp tiền vào ví qua mã VietQR, Admin xác nhận là bạn có thể ra giá đấu giá ngay."
+          }
+          action={deposit.amount > 0 ? "ra giá" : "đấu giá"}
+          messagesHref="/messages"
           onClose={() => setDeposit(null)}
           onPaid={() => {
             const amount = deposit.amount;
             setDeposit(null);
-            setMessage("");
-            void placeBid(amount);
+            refreshWallet();
+            if (amount > 0) {
+              setMessage("");
+              void placeBid(amount);
+            } else {
+              setMessage("Ví đã được nạp tiền! Bạn có thể bấm Place Bid ngay.");
+            }
           }}
         />
       )}

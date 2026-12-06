@@ -214,6 +214,7 @@ export default function NewSellerProductPage() {
         {topupNeeded !== null && (
           <TopupModal
             required={topupNeeded}
+            messagesHref="/seller/messages"
             onClose={() => setTopupNeeded(null)}
             onPaid={() => {
               setTopupNeeded(null);

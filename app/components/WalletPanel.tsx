@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import BankSelect from "@/app/components/BankSelect";
 import { ApiError, walletApi, type WalletInfo } from "@/app/lib/api";
@@ -23,6 +24,11 @@ const WITHDRAW_STATUS = {
   COMPLETED: { label: "Đã chuyển", tone: "bg-[#dae9b5]/70 text-[#3f4b25]" },
   REJECTED: { label: "Bị từ chối", tone: "bg-[#ffdad6] text-[#93000a]" },
 } as const;
+const TOPUP_STATUS = {
+  PENDING: { label: "Chờ Admin duyệt", tone: "bg-[#fff2de] text-[#8b4c09]" },
+  APPROVED: { label: "Đã cộng ví", tone: "bg-[#dae9b5]/70 text-[#3f4b25]" },
+  REJECTED: { label: "Bị từ chối", tone: "bg-[#ffdad6] text-[#93000a]" },
+} as const;
 
 type Mode = "topup" | "withdraw";
 
@@ -38,15 +44,18 @@ const dayLabel = (value: string) => {
 };
 const timeOnly = (value: string) => new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit" }).format(new Date(value));
 
-// Ví người bán: xem số dư, nạp tiền qua QR SePay (tự cộng khi chuyển khoản thành công), rút tiền về ngân hàng.
+// Ví người dùng / người bán: nạp tiền thủ công qua VietQR -> Admin duyệt, rút tiền về ngân hàng -> Admin chuyển lại.
 export default function WalletPanel({ audience = "seller" }: { audience?: "seller" | "user" }) {
   const isUser = audience === "user";
+  const messagesHref = audience === "seller" ? "/seller/messages" : "/messages";
   const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
   const [info, setInfo] = useState<WalletInfo | null>(null);
   const [mode, setMode] = useState<Mode>("topup");
   const [amount, setAmount] = useState(0); // số tiền đã xác nhận (đang hiện QR)
   const [draft, setDraft] = useState(0); // số tiền đang chọn, chưa xác nhận
   const [custom, setCustom] = useState("");
+  const [topupNote, setTopupNote] = useState("");
+  const [topupSubmitted, setTopupSubmitted] = useState<{ amount: number; transferCode: string; conversationId?: string | null } | null>(null);
   const [baseline, setBaseline] = useState(0);
   const [success, setSuccess] = useState(0);
   const [error, setError] = useState("");
@@ -54,6 +63,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
   const [withdrawInput, setWithdrawInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [noticeConvId, setNoticeConvId] = useState<string | null>(null);
   const [bankEditing, setBankEditing] = useState(false);
 
   const load = useCallback(async (value?: number) => {
@@ -72,7 +82,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
     void load(amount || undefined);
   }, [load, amount]);
 
-  // Đang hiện mã QR nạp tiền thì hỏi server mỗi 4 giây; số dư tăng nghĩa là tiền đã về.
+  // Đang hiện mã QR nạp tiền thì hỏi server mỗi 4 giây; khi Admin duyệt cộng tiền sẽ báo thành công ngay.
   const waiting = mode === "topup" && amount > 0;
   useEffect(() => {
     if (!waiting) return;
@@ -87,6 +97,8 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
             setAmount(0);
             setDraft(0);
             setCustom("");
+            setTopupNote("");
+            setTopupSubmitted(null);
           }
         })
         .catch(() => undefined);
@@ -95,13 +107,20 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
   }, [waiting, amount, baseline]);
 
   const checkNow = async () => {
-    const data = await load(amount || undefined);
-    if (data && data.balance > baseline) {
-      window.dispatchEvent(new Event("rewore:wallet-changed"));
-      setSuccess(data.balance - baseline);
-      setAmount(0);
-      setDraft(0);
-      setCustom("");
+    if (!info || amount <= 0) return;
+    setError("");
+    setBusy(true);
+    try {
+      const res = await walletApi.requestTopup(amount, topupNote.trim() || undefined);
+      const convId = res.conversationId ?? info.adminConversationId ?? null;
+      setTopupSubmitted({ amount, transferCode: res.data.transferCode, conversationId: convId });
+      setNotice(res.message);
+      setNoticeConvId(convId);
+      await load(amount);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không thể gửi yêu cầu xác nhận chuyển khoản.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -114,7 +133,10 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
       return;
     }
     setError("");
+    setNotice("");
+    setNoticeConvId(null);
     setSuccess(0);
+    setTopupSubmitted(null);
     setBaseline(info.balance);
     setAmount(value);
     setDraft(value);
@@ -140,6 +162,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
   const resetTopup = () => {
     setAmount(0);
     setError("");
+    setTopupSubmitted(null);
   };
 
   const copy = (text: string) => {
@@ -152,34 +175,64 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
       .catch(() => undefined);
   };
 
+  const getWithdrawValidationError = () => {
+    if (!info) return "Đang tải ví...";
+    const currentBank = info.withdrawBank;
+    const usingForm = !currentBank.configured || bankEditing;
+    const activeBank = usingForm
+      ? {
+          bankName: bankForm.bankName.trim(),
+          accountNumber: bankForm.accountNumber.replace(/\s+/g, "").trim(),
+          accountName: bankForm.accountName.trim(),
+        }
+      : {
+          bankName: currentBank.bankName.trim(),
+          accountNumber: currentBank.accountNumber.replace(/\s+/g, "").trim(),
+          accountName: currentBank.accountName.trim(),
+        };
+
+    if (!activeBank.bankName || activeBank.bankName.length < 2) return "Chọn ngân hàng nhận tiền";
+    if (!/^[0-9]{6,25}$/.test(activeBank.accountNumber)) return "Nhập số tài khoản hợp lệ (6–25 chữ số)";
+    if (!activeBank.accountName || activeBank.accountName.length < 2) return "Nhập đầy đủ tên chủ tài khoản";
+
+    const value = Number(withdrawInput.replace(/[^\d]/g, "")) || 0;
+    const spendable = info.available ?? info.balance;
+    if (value < info.minWithdraw) return `Nhập số tiền rút tối thiểu ${formatVnd(info.minWithdraw)}`;
+    if (value > spendable) {
+      return spendable < info.balance
+        ? `Số tiền vượt quá mức khả dụng (${formatVnd(spendable)})`
+        : "Số tiền vượt quá số dư ví hiện tại";
+    }
+    return "";
+  };
+
   const submitWithdraw = async () => {
     if (!info) return;
+    const invalid = getWithdrawValidationError();
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     const value = Number(withdrawInput.replace(/[^\d]/g, ""));
     setError("");
     setNotice("");
-    if (value < info.minWithdraw) {
-      setError(`Rút tối thiểu ${formatVnd(info.minWithdraw)}.`);
-      return;
-    }
-    const spendable = info.available ?? info.balance;
-    if (value > spendable) {
-      setError(
-        spendable < info.balance
-          ? `Bạn đang bị giữ cọc đấu giá, chỉ rút được tối đa ${formatVnd(spendable)}.`
-          : "Số dư ví không đủ."
-      );
-      return;
-    }
-    const needBank = !bank.configured || bankEditing;
-    if (needBank && (!bankForm.bankName || !bankForm.accountNumber.trim() || !bankForm.accountName.trim())) {
-      setError("Chọn ngân hàng và nhập đủ số tài khoản, tên chủ tài khoản.");
-      return;
-    }
+    setNoticeConvId(null);
+    const usingForm = !info.withdrawBank.configured || bankEditing;
     setBusy(true);
     try {
-      const res = await walletApi.withdraw(value, needBank ? { bankName: bankForm.bankName, accountNumber: bankForm.accountNumber.trim(), accountName: bankForm.accountName.trim() } : undefined);
+      const res = await walletApi.withdraw(
+        value,
+        usingForm
+          ? {
+              bankName: bankForm.bankName.trim(),
+              accountNumber: bankForm.accountNumber.replace(/\s+/g, "").trim(),
+              accountName: bankForm.accountName.trim().toUpperCase(),
+            }
+          : undefined
+      );
       setBankEditing(false);
       setNotice(res.message);
+      setNoticeConvId(res.conversationId ?? info.adminConversationId ?? null);
       setWithdrawInput("");
       await load();
     } catch (err) {
@@ -242,6 +295,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                   setMode(key);
                   setError("");
                   setNotice("");
+                  setNoticeConvId(null);
                 }}
                 className={`flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition-all ${
                   active ? "bg-white text-[#231a11] shadow-lg" : "bg-white/12 text-white border border-white/15 hover:bg-white/20"
@@ -253,7 +307,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                 <span>
                   <span className="block text-sm font-bold">{key === "topup" ? "Nạp tiền" : "Rút tiền"}</span>
                   <span className={`block text-[11px] ${active ? "text-[#88726c]" : "text-white/70"}`}>
-                    {key === "topup" ? "Quét QR, cộng ví ngay" : "Về tài khoản ngân hàng"}
+                    {key === "topup" ? "Quét QR, Admin duyệt" : "Về tài khoản ngân hàng"}
                   </span>
                 </span>
               </button>
@@ -269,8 +323,16 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
 
       {/* Action card */}
       <section className="bg-white rounded-3xl border border-[#dbc1b9]/40 shadow-[0_8px_30px_-14px_rgba(35,26,17,0.12)] p-6 sm:p-7 space-y-5">
-        {notice && mode === "withdraw" && (
-          <p className="rounded-2xl bg-[#dae9b5]/70 text-[#3f4b25] px-4 py-3 text-sm" role="status">{notice}</p>
+        {notice && (
+          <div className="rounded-2xl bg-[#dae9b5]/70 text-[#3f4b25] px-4 py-3 text-sm flex flex-wrap items-center justify-between gap-2" role="status">
+            <span>{notice}</span>
+            <Link
+              href={noticeConvId ? `${messagesHref}?c=${encodeURIComponent(noticeConvId)}` : messagesHref}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#3f4b25] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            >
+              Mở tin nhắn với Admin
+            </Link>
+          </div>
         )}
         {error && (
           <p className="rounded-2xl bg-[#ffdad6] text-[#93000a] px-4 py-3 text-sm flex items-center gap-2">
@@ -324,18 +386,45 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-2xl bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c] disabled:opacity-45 disabled:cursor-not-allowed shadow-sm transition-colors"
               >
                 <span className="material-symbols-outlined text-[19px]">qr_code_2</span>
-                Xác nhận
+                Tạo mã QR nạp tiền
               </button>
             )}
 
-            {!topup.configured ? (
-              <p className="rounded-2xl bg-[#fff2de] border border-[#f3cca0] p-4 text-sm text-[#8b4c09]">
-                Sàn chưa cấu hình tài khoản nhận tiền nạp. Vui lòng liên hệ admin.
-              </p>
-            ) : amount > 0 ? null : (
+            {amount > 0 ? null : (
               <div className="flex items-center gap-3 rounded-2xl border border-dashed border-[#dbc1b9] bg-[#fff8f5] px-4 py-4 text-sm text-[#88726c]">
                 <span className="material-symbols-outlined text-[#dbc1b9] text-3xl">qr_code_2</span>
-                Chọn số tiền rồi nhấn Xác nhận để hiện mã QR chuyển khoản.
+                Chọn số tiền rồi nhấn Tạo mã QR nạp tiền để lấy mã chuyển khoản cho Admin duyệt.
+              </div>
+            )}
+
+            {info.topupRequests && info.topupRequests.length > 0 && (
+              <div className="space-y-2 pt-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#88726c]">Yêu cầu nạp tiền gần đây</p>
+                  <Link
+                    href={info.adminConversationId ? `${messagesHref}?c=${encodeURIComponent(info.adminConversationId)}` : messagesHref}
+                    className="text-xs font-semibold text-[#974226] hover:underline"
+                  >
+                    Nhắn tin Admin
+                  </Link>
+                </div>
+                <ul className="divide-y divide-[#f2dfd1] rounded-2xl border border-[#f2dfd1] overflow-hidden">
+                  {info.topupRequests.map((item) => {
+                    const st = TOPUP_STATUS[item.status];
+                    return (
+                      <li key={item.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm bg-white">
+                        <div className="min-w-0">
+                          <p className="font-bold tabular-nums">{formatVnd(item.amount)}</p>
+                          <p className="text-xs text-[#88726c] truncate">
+                            {item.transferCode} · {formatTime(item.createdAt)}
+                            {item.status === "REJECTED" && item.note ? ` · ${item.note}` : ""}
+                          </p>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${st.tone}`}>{st.label}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
           </>
@@ -343,12 +432,16 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
           <>
             <div>
               <h3 className="font-[family-name:var(--font-playfair)] text-xl font-semibold text-[#231a11]">Rút tiền về ngân hàng</h3>
-              <p className="text-xs text-[#88726c] mt-0.5">Tối thiểu {formatVnd(info.minWithdraw)} mỗi lần rút.</p>
+              <p className="text-xs text-[#88726c] mt-0.5">
+                Tối thiểu {formatVnd(info.minWithdraw)} mỗi lần rút · Khả dụng: <strong className="text-[#231a11]">{formatVnd(info.available ?? info.balance)}</strong>
+              </p>
             </div>
 
             {!bank.configured || bankEditing ? (
               <div className="rounded-2xl border border-[#f2dfd1] bg-[#fff8f5] p-4 space-y-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#88726c]">Tài khoản nhận tiền</p>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#88726c]">
+                  Tài khoản nhận tiền <span className="text-[#974226]">(Bắt buộc điền đủ)</span>
+                </p>
                 <BankSelect
                   value={bankForm.bankName}
                   onChange={(v) => setBankForm({ ...bankForm, bankName: v })}
@@ -357,14 +450,16 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                 <div className="grid gap-3 sm:grid-cols-2">
                   <input
                     value={bankForm.accountNumber}
-                    onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value })}
+                    onChange={(e) => setBankForm({ ...bankForm, accountNumber: e.target.value.replace(/[^\d]/g, "") })}
                     inputMode="numeric"
-                    placeholder="Số tài khoản"
-                    className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm focus:outline-none focus:border-[#974226]"
+                    maxLength={25}
+                    placeholder="Số tài khoản (6–25 số)"
+                    className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm font-mono focus:outline-none focus:border-[#974226]"
                   />
                   <input
                     value={bankForm.accountName}
                     onChange={(e) => setBankForm({ ...bankForm, accountName: e.target.value.toUpperCase() })}
+                    maxLength={80}
                     placeholder="Tên chủ tài khoản"
                     className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-white text-sm focus:outline-none focus:border-[#974226]"
                   />
@@ -385,40 +480,54 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                   <p className="font-semibold text-[#231a11]">{bank.bankName} · <span className="font-mono">{bank.accountNumber}</span></p>
                   <p className="text-[#55433d] truncate">{bank.accountName}</p>
                 </div>
-                {isUser && (
-                  <button type="button" onClick={() => setBankEditing(true)} className="ml-auto text-xs font-semibold text-[#974226] hover:underline">
-                    Đổi
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankForm({
+                      bankName: bank.bankName,
+                      accountNumber: bank.accountNumber,
+                      accountName: bank.accountName,
+                    });
+                    setBankEditing(true);
+                  }}
+                  className="ml-auto text-xs font-semibold text-[#974226] hover:underline"
+                >
+                  Đổi
+                </button>
               </div>
             )}
 
             <div className="flex flex-wrap gap-2.5">
               <input
                 value={withdrawInput}
-                onChange={(e) => setWithdrawInput(e.target.value)}
+                onChange={(e) => setWithdrawInput(e.target.value.replace(/[^\d]/g, ""))}
                 inputMode="numeric"
                 placeholder={`Số tiền (tối thiểu ${info.minWithdraw.toLocaleString("vi-VN")})`}
                 className="flex-1 min-w-[200px] px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] bg-[#fff8f5] text-sm font-semibold placeholder:font-normal focus:outline-none focus:border-[#974226] focus:bg-white transition-colors"
               />
               <button
                 type="button"
-                onClick={() => setWithdrawInput(String(Math.floor(info.balance)))}
+                onClick={() => setWithdrawInput(String(Math.floor(info.available ?? info.balance)))}
                 className="px-4 py-2.5 rounded-2xl border-2 border-[#f2dfd1] text-sm font-semibold text-[#55433d] hover:border-[#974226] transition-colors"
               >
                 Rút hết
               </button>
               <button
                 type="button"
-                disabled={busy || !bank.configured}
+                disabled={busy || Boolean(getWithdrawValidationError())}
                 onClick={submitWithdraw}
-                className="px-6 py-2.5 rounded-2xl bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c] disabled:opacity-60 shadow-sm transition-colors"
+                className="px-6 py-2.5 rounded-2xl bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c] disabled:opacity-45 disabled:cursor-not-allowed shadow-sm transition-colors"
               >
                 {busy ? "Đang gửi..." : "Gửi yêu cầu rút"}
               </button>
             </div>
+            {getWithdrawValidationError() && (
+              <p className="text-xs font-medium text-[#8b4c09]">
+                Cần hoàn tất trước khi gửi: {getWithdrawValidationError()}
+              </p>
+            )}
             <p className="text-xs text-[#88726c] leading-relaxed">
-              Tiền bị trừ khỏi ví ngay khi gửi. Admin chuyển khoản cho bạn rồi xác nhận; nếu bị từ chối, tiền được hoàn lại vào ví.
+              Tiền bị trừ khỏi ví ngay khi gửi và gửi tin nhắn tự động tới Admin. Admin quét QR chuyển khoản lại rồi xác nhận; nếu bị từ chối, tiền được hoàn lại vào ví.
             </p>
 
             {info.withdrawals.length > 0 && (
@@ -478,7 +587,7 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                 </div>
                 {topup.qrUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={topup.qrUrl} alt="Mã QR SePay nạp ví" className="w-56 h-auto mx-auto rounded-2xl bg-white border border-[#f2dfd1] p-2 shadow-sm" />
+                  <img src={topup.qrUrl} alt="Mã QR VietQR nạp ví" className="w-56 h-auto mx-auto rounded-2xl bg-white border border-[#f2dfd1] p-2 shadow-sm" />
                 )}
                 <div className="rounded-2xl bg-[#fff8f5] border border-[#f2dfd1] p-4 space-y-2 text-sm">
                   <div className="flex justify-between gap-3"><span className="text-[#88726c]">Ngân hàng</span><strong>{topup.bankName}</strong></div>
@@ -496,16 +605,43 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
                 </div>
                 <p className="flex items-center justify-center gap-2 text-xs text-[#8b4c09]">
                   <span className="inline-block w-2 h-2 rounded-full bg-[#974226] animate-pulse" />
-                  Đang chờ nhận tiền, sẽ báo thành công ngay khi chuyển khoản xong.
+                  Chuyển khoản xong hãy nhấn &ldquo;Tôi đã chuyển khoản&rdquo; để báo Admin duyệt.
                 </p>
-                <div className="flex gap-3">
-                  <button type="button" onClick={resetTopup} className="flex-1 py-3 rounded-2xl border border-[#dbc1b9] text-sm font-semibold text-[#55433d] hover:bg-[#feeadc]">
-                    Huỷ
-                  </button>
-                  <button type="button" onClick={checkNow} className="flex-1 py-3 rounded-2xl bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c]">
-                    Tôi đã chuyển khoản
-                  </button>
-                </div>
+                {topupSubmitted ? (
+                  <div className="rounded-2xl border border-[#d6c28f] bg-[#fff8e6] p-4 text-xs text-[#5c4106] space-y-2.5">
+                    <p className="font-bold">Đã gửi xác nhận nạp {formatVnd(topupSubmitted.amount)} cho Admin!</p>
+                    <p>Mã CK: <code className="font-mono font-bold">{topupSubmitted.transferCode}</code> · Khi Admin xác nhận, số dư ví sẽ tự cập nhật tại đây.</p>
+                    <div className="flex gap-2">
+                      <Link
+                        href={topupSubmitted.conversationId ? `${messagesHref}?c=${encodeURIComponent(topupSubmitted.conversationId)}` : messagesHref}
+                        className="flex-1 text-center py-2.5 rounded-xl bg-[#974226] text-white font-semibold hover:bg-[#b65a3c]"
+                      >
+                        Mở tin nhắn với Admin
+                      </Link>
+                      <button type="button" onClick={resetTopup} className="px-4 py-2.5 rounded-xl border border-[#dbc1b9] bg-white font-semibold text-[#55433d] hover:bg-[#feeadc]">
+                        Đóng
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <input
+                      value={topupNote}
+                      onChange={(e) => setTopupNote(e.target.value)}
+                      maxLength={250}
+                      placeholder="Ghi chú chuyển khoản (tuỳ chọn)"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-[#f2dfd1] bg-[#fff8f5] text-sm focus:outline-none focus:border-[#974226] focus:bg-white"
+                    />
+                    <div className="flex gap-3">
+                      <button type="button" onClick={resetTopup} className="flex-1 py-3 rounded-2xl border border-[#dbc1b9] text-sm font-semibold text-[#55433d] hover:bg-[#feeadc]">
+                        Huỷ
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => void checkNow()} className="flex-1 py-3 rounded-2xl bg-[#974226] text-white text-sm font-semibold hover:bg-[#b65a3c] disabled:opacity-60">
+                        {busy ? "Đang gửi..." : "Tôi đã chuyển khoản"}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
