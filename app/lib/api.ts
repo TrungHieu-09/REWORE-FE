@@ -276,6 +276,19 @@ export type Order = {
   auction?: Pick<Auction, "id" | "currentBid" | "endTime"> | null;
   createdAt: string;
   updatedAt: string;
+  /** Có trong danh sách đơn của người mua: đã đánh giá chưa. */
+  reviewed?: boolean;
+};
+
+export const REVIEW_TAGS = ["Đúng mô tả", "Chất liệu đẹp", "Đóng gói cẩn thận", "Giao hàng nhanh", "Shop thân thiện"] as const;
+export type ReviewTag = (typeof REVIEW_TAGS)[number];
+
+export type OrderReview = { id: string; orderId: string | null; rating: number; comment: string | null; createdAt: string };
+
+export type ShopReviews = {
+  average: number;
+  count: number;
+  items: { id: string; rating: number; comment: string | null; createdAt: string; reviewerName: string; reviewerAvatar: string | null }[];
 };
 
 export type WishlistItem = {
@@ -929,6 +942,7 @@ export const usersApi = {
       auth: true,
     }),
   get: (id: string) => apiRequest<ApiItemResponse<User>>(`/api/users/${id}`),
+  reviews: (id: string, limit = 10) => apiRequest<ApiItemResponse<ShopReviews>>(`/api/users/${id}/reviews?limit=${limit}`),
   update: (id: string, payload: UpdateUserPayload) =>
     apiRequest<ApiItemResponse<User>>(`/api/users/${id}`, {
       method: "PUT",
@@ -1158,6 +1172,13 @@ export const ordersApi = {
       method: "PATCH",
       auth: true,
       body: JSON.stringify({ status }),
+    }),
+  review: (id: string) => apiRequest<ApiItemResponse<OrderReview | null>>(`/api/orders/${id}/review`, { auth: true }),
+  createReview: (id: string, payload: { rating: number; comment?: string; tags?: ReviewTag[] }) =>
+    apiRequest<ApiItemResponse<OrderReview> & { message: string }>(`/api/orders/${id}/review`, {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify(payload),
     }),
   updateShipping: (
     id: string,
