@@ -274,8 +274,8 @@ export default function WalletPanel({ audience = "seller" }: { audience?: "selle
             {isUser
               ? (info.depositPercent ?? 0) > 0
                 ? (info.depositPercent ?? 0) >= 100
-                  ? "Ra giá đấu giá: hệ thống trừ tạm tiền cược từ ví (nâng giá chỉ trừ phần chênh lệch). Thua hoặc bị vượt giá sẽ hoàn lại ví ngay."
-                  : `Ví dùng làm tiền cọc khi ra giá đấu giá (${info.depositPercent}% giá ra). Thua hoặc bị vượt giá sẽ tự hoàn lại ví.`
+                  ? "Ra giá đấu giá: tiền được trừ từ ví và giữ trong phiên; bị vượt giá vẫn giữ, ra giá tiếp chỉ nộp thêm phần chênh. Hết phiên người thua được hoàn lại."
+                  : `Ví dùng làm tiền cọc khi ra giá đấu giá (${info.depositPercent}% giá ra). Không thắng sẽ được hoàn lại khi phiên kết thúc.`
                 : "Ví lưu số dư của bạn: nạp tiền bằng QR và rút về ngân hàng khi cần."
               : `Ví dùng để trả phí sàn ${info.feePercent}% khi đăng bán. Tiền bán hàng người mua chuyển thẳng vào tài khoản ngân hàng của bạn.`}
           </p>

@@ -1020,6 +1020,9 @@ export const bidsApi = {
     apiRequest<ApiListResponse<Bid>>(
       `/api/bids/auction/${auctionId}${toQueryString(query)}`
     ),
+  // Số tiền người dùng đang giữ trong phiên (giữ nguyên khi bị vượt giá; ra giá tiếp chỉ nộp thêm phần chênh).
+  held: (auctionId: string) =>
+    apiRequest<ApiItemResponse<{ held: number }>>(`/api/bids/auction/${auctionId}/held`, { auth: true }),
   myBids: (query?: PageQuery) =>
     apiRequest<ApiListResponse<Bid>>(`/api/bids/my-bids${toQueryString(query)}`, {
       auth: true,

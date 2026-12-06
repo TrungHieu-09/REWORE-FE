@@ -98,6 +98,17 @@ function LiveAuctionContent() {
     window.addEventListener("rewore:wallet-changed", refreshWallet);
     return () => window.removeEventListener("rewore:wallet-changed", refreshWallet);
   }, [refreshWallet]);
+  // Tiền mình đang giữ trong phiên này: bị vượt giá vẫn giữ, ra giá tiếp chỉ trừ thêm phần chênh.
+  const [myHeld, setMyHeld] = useState(0);
+  useEffect(() => {
+    if (!isLoggedIn || !auction?.id) return;
+    let cancelled = false;
+    bidsApi
+      .held(auction.id)
+      .then((res) => { if (!cancelled) setMyHeld(res.data.held ?? 0); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isLoggedIn, auction?.id, auction?.currentBid, auction?.status]);
   const [chatBusy, setChatBusy] = useState(false);
   const historyRef = useRef<HTMLDivElement>(null);
   const finalizedSyncRef = useRef<string | null>(null);
@@ -290,6 +301,7 @@ function LiveAuctionContent() {
       const newEntry = mapBid(res.data);
       setBids((prev) => [newEntry, ...prev]);
       const nextHeld = res.totalHeld ?? amount;
+      setMyHeld(nextHeld);
       setAuction((prev) =>
         prev ? { ...prev, currentBid: amount, escrowUserId: userId ?? prev.escrowUserId, escrowAmount: nextHeld } : prev
       );
@@ -312,8 +324,7 @@ function LiveAuctionContent() {
           const walletInfo = await walletApi.get();
           const pct = walletInfo.data.depositPercent ?? 10;
           const need = pct >= 100 ? amount : Math.max(10000, Math.round((amount * pct) / 100));
-          const heldHere = userId && auction.escrowUserId === userId ? auction.escrowAmount ?? 0 : 0;
-          setDeposit({ required: Math.max(0, need - heldHere), amount });
+          setDeposit({ required: Math.max(0, need - myHeld), amount });
           setMessage(err.message);
           return;
         } catch {
@@ -488,7 +499,7 @@ function LiveAuctionContent() {
           {isLiveAuction && !isOwnAuction && wallet && wallet.pct > 0 && (() => {
             const targetAmount = bidAmount || minBid;
             const targetHold = wallet.pct >= 100 ? targetAmount : Math.max(10000, Math.round((targetAmount * wallet.pct) / 100));
-            const heldHere = userId && auction?.escrowUserId === userId ? auction.escrowAmount ?? 0 : 0;
+            const heldHere = myHeld;
             const extraNeed = Math.max(0, targetHold - heldHere);
             return (
               <p className="la-trust-text" style={{ margin: "8px 4px 0", fontSize: 12 }}>
@@ -513,7 +524,7 @@ function LiveAuctionContent() {
                 </button>
                 {" · "}
                 <Link href="/wallet" style={{ color: "#88726c", fontWeight: 600 }}>Mở trang Ví</Link>
-                {" · Tiền trừ giữ từ ví khi ra giá; bị vượt giá hoặc thua sẽ tự hoàn lại ví."}
+                {" · Tiền ra giá được giữ trong phiên; bị vượt giá vẫn giữ nên lần sau chỉ nộp thêm phần chênh. Hết phiên ai giá cao nhất thắng, người thua được hoàn lại toàn bộ."}
               </p>
             );
           })()}
